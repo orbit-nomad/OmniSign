@@ -169,6 +169,7 @@ struct DemoBackendAndHealthTests: Sendable {
             await settle(100)
             let current = await scheduler.snapshot().jobs.first { $0.id == blocked?.id }
             if case .succeeded = current?.state { break }
+            if case .blocked = current?.state { await scheduler.evaluate(trigger: .deviceReconnected) }
         }
         let jobs = await scheduler.snapshot().jobs.filter { $0.appID == habit }
         #expect(jobs.count == 1)

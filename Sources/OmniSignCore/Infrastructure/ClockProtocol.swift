@@ -4,6 +4,7 @@ public protocol ClockProtocol: Sendable {
     var now: Date { get async }
     var monotonicTime: TimeInterval { get async }
     func sleep(for duration: Duration) async throws
+    func sleep(until deadline: Date) async throws
 }
 
 extension Duration {
@@ -15,6 +16,10 @@ extension Duration {
 
 public extension ClockProtocol {
     var monotonicTime: TimeInterval { get async { ProcessInfo.processInfo.systemUptime } }
+
+    func sleep(until deadline: Date) async throws {
+        try await sleep(for: .seconds(max(0, deadline.timeIntervalSince(await now))))
+    }
 }
 
 public struct SystemClock: ClockProtocol {
@@ -45,6 +50,10 @@ public actor ManualClock: ClockProtocol {
     }
 
     public func setNow(_ date: Date) { now = date }
+
+    public func sleep(until deadline: Date) async throws {
+        try await sleep(for: .seconds(max(0, deadline.timeIntervalSince(now))))
+    }
 
     public func sleep(for duration: Duration) async throws {
         try Task.checkCancellation()

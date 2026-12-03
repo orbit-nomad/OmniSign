@@ -21,6 +21,7 @@ public struct ManagedDevice: Sendable, Codable, Identifiable, Hashable {
     public var isDeveloperModeEnabled: Bool?
     public var isLocked: Bool? = nil
     public var lastSeenAt: Date?
+    var lastObservedAt: Date?              // includes offline discovery records
     public var companionDeviceID: UUID?     // watch → 配对的 iPhone
 
     public init(id: UUID = UUID(),

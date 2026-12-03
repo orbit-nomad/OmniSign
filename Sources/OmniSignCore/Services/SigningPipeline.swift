@@ -18,6 +18,7 @@ public actor SigningPipeline {
     }
 
     private struct Waiter {
+        let token: UUID
         let job: RenewalJob
         let expiration: Date?
         let continuation: CheckedContinuation<Void, any Error>
@@ -44,14 +45,7 @@ public actor SigningPipeline {
                 active.removeValue(forKey: job.id)
                 admitWaitingJobs()
             }
-            do {
-                let outcome = try await execute(job, app: app, device: device, progress: progress)
-                await store.releaseProvisioning(jobID: job.id)
-                return outcome
-            } catch {
-                await store.releaseProvisioning(jobID: job.id)
-                throw error
-            }
+            return try await execute(job, app: app, device: device, progress: progress)
         }
         jobs[job.id] = task
         defer { jobs.removeValue(forKey: job.id) }
@@ -59,7 +53,6 @@ public actor SigningPipeline {
             try await task.value
         } onCancel: {
             task.cancel()
-            Task { await self.removeWaiter(job.id) }
         }
     }
 
@@ -70,14 +63,20 @@ public actor SigningPipeline {
 
     private func acquire(_ job: RenewalJob, expiration: Date?) async throws {
         try Task.checkCancellation()
-        try await withCheckedThrowingContinuation { continuation in
-            waiting.append(Waiter(job: job, expiration: expiration, continuation: continuation))
-            admitWaitingJobs()
+        let token = UUID()
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                waiting.append(Waiter(token: token, job: job, expiration: expiration, continuation: continuation))
+                admitWaitingJobs()
+            }
+        } onCancel: {
+            Task { await self.removeWaiter(job.id, token: token) }
         }
     }
 
-    private func removeWaiter(_ id: UUID) {
-        guard let index = waiting.firstIndex(where: { $0.job.id == id }) else { return }
+    private func removeWaiter(_ id: UUID, token: UUID? = nil) {
+        guard let index = waiting.firstIndex(where: { $0.job.id == id && (token == nil || $0.token == token) })
+        else { return }
         waiting.remove(at: index).continuation.resume(throwing: CancellationError())
     }
 
@@ -133,20 +132,43 @@ public actor SigningPipeline {
         let targetSettings = builds?.compactMap { $0["buildSettings"] as? [String: Any] }.first {
             $0["PRODUCT_BUNDLE_IDENTIFIER"] as? String == app.bundleID
         }
-        let installedBefore = try await installedApps(device)
+        let installedBefore = try await installedApps(device, stage: .resolving)
         let existing = Self.activeBundleIDs(installedBefore, including: app.bundleID)
         let now = await clock.now
-        try await store.reserveProvisioning(jobID: job.id, bundleID: app.bundleID, deviceID: device.id,
-            installed: existing, isNewAppID: app.profileUUID == nil && !existing.contains(app.bundleID),
+        let reusableProfile: Bool
+        if let uuid = app.profileUUID, !existing.contains(app.bundleID),
+           let profile = try await store.loadProfile(uuid: uuid) {
+            reusableProfile = profile.expirationDate > now &&
+                profile.applicationIdentifier == "\(profile.teamID).\(app.bundleID)" &&
+                (app.teamID == nil || app.teamID == profile.teamID)
+        } else {
+            reusableProfile = false
+        }
+        let needsReservation = !existing.contains(app.bundleID) && !reusableProfile
+        // A retry gets its own token so its failure cannot release an
+        // unresolved reservation left by a prior process that crashed.
+        let reservationID = UUID()
+        try Task.checkCancellation()
+        try await store.reserveProvisioning(jobID: reservationID, bundleID: app.bundleID, deviceID: device.id,
+            installed: existing, isNewAppID: needsReservation,
             accountKind: accountKind, now: now)
 
         progress(.provisioning, 0.2)
         let build = base + ["-configuration", app.configuration] + destination
             + ["-derivedDataPath", buildDirectory.path, "-allowProvisioningUpdates", "build"]
-        do { _ = try await command("xcodebuild", build, stage: .provisioning, timeout: .seconds(900)) }
-        catch RenewalError.projectUnreadable {
-            try FileManager.default.removeItem(at: buildDirectory)
-            _ = try await command("xcodebuild", build, stage: .provisioning, timeout: .seconds(900))
+        do {
+            do { _ = try await command("xcodebuild", build, stage: .provisioning, timeout: .seconds(900)) }
+            catch RenewalError.projectUnreadable {
+                try FileManager.default.removeItem(at: buildDirectory)
+                _ = try await command("xcodebuild", build, stage: .provisioning, timeout: .seconds(900))
+            }
+        } catch {
+            if needsReservation { try await store.releaseProvisioning(jobID: reservationID) }
+            throw error
+        }
+        if needsReservation {
+            let provisionedAt = await clock.now
+            try await store.recordProvisioning(jobID: reservationID, at: provisionedAt)
         }
 
         progress(.signing, 0.4)
@@ -155,10 +177,9 @@ public actor SigningPipeline {
                                       productName: targetSettings?["FULL_PRODUCT_NAME"] as? String)
         let profileURL = bundle.appendingPathComponent("embedded.mobileprovision")
         let profile = try await readProfile(at: profileURL)
-        if app.profileUUID == nil && !existing.contains(app.bundleID) {
-            try await store.recordProvisioning(bundleID: app.bundleID, at: await clock.now)
+        guard !profile.isExpired(at: await clock.now) else {
+            throw RenewalError.verificationFailed("Built profile has expired")
         }
-        guard profile.expirationDate > now else { throw RenewalError.verificationFailed("Built profile has expired") }
         let entitlements = try await command("codesign", ["-d", "--entitlements", ":-", bundle.path], stage: .signing)
         do { _ = try await command("codesign", ["--verify", "--deep", "--strict", bundle.path], stage: .signing) }
         catch RenewalError.codesignFailed {
@@ -170,11 +191,13 @@ public actor SigningPipeline {
                               stage: .installing, timeout: .seconds(180))
 
         progress(.verifying, 0.8)
-        let installed = try await installedApps(device)
+        let installed = try await installedApps(device, stage: .verifying)
         guard let match = installed.first(where: { Self.bundleID($0) == app.bundleID }) else {
             throw RenewalError.verificationFailed("Bundle ID missing from installed apps")
         }
-        try await store.recordInstalledApps(Self.activeBundleIDs(installed, including: app.bundleID), deviceID: device.id)
+        let verifiedAt = await clock.now
+        try await store.recordInstalledApps(Self.activeBundleIDs(installed, including: app.bundleID),
+                                            deviceID: device.id, at: verifiedAt)
 
         if app.isWatchCompanion {
             progress(.watchSync, 0.95)
@@ -223,13 +246,22 @@ public actor SigningPipeline {
         throw RenewalError.codesignFailed("Could not find \(productName ?? bundleID) in \(products.path)")
     }
 
-    private func installedApps(_ device: ManagedDevice) async throws -> [[String: Any]] {
+    private func installedApps(_ device: ManagedDevice, stage: RenewalStage) async throws -> [[String: Any]] {
         let data: Data
         do {
             data = try await deviceJSON(runner: runner, arguments: ["device", "info", "apps", "--device", device.udid])
         } catch ProcessError.timedOut { throw RenewalError.deviceUnreachable }
         catch let error as CocoaError where error.code == .fileReadCorruptFile {
             throw RenewalError.verificationFailed("Device returned invalid app inventory")
+        } catch let error as RenewalError {
+            if case .unknown(let details, _) = error, stage == .verifying {
+                throw RenewalError.verificationFailed(details)
+            }
+            throw error
+        } catch {
+            try Task.checkCancellation()
+            if stage == .verifying { throw RenewalError.verificationFailed(String(describing: error)) }
+            throw error
         }
         guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let result = root["result"] as? [String: Any],
@@ -260,12 +292,22 @@ public actor SigningPipeline {
         } catch ProcessError.timedOut {
             if stage == .installing { throw RenewalError.deviceUnreachable }
             throw RenewalError.timeout(stage: stage)
+        } catch let error as RenewalError {
+            throw error
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            try Task.checkCancellation()
+            if stage == .provisioning { throw RenewalError.provisioningFailed(String(describing: error)) }
+            throw error
         }
         guard result.exitCode != 0 else { return result }
         let details = result.errorOutput + "\n" + result.output
-        let classified = ErrorClassifier.classify(stderr: details, exitCode: result.exitCode)
+        let classified = ErrorClassifier.classify(stderr: details, exitCode: result.exitCode, stage: stage)
         guard case .unknown = classified else { throw classified }
         switch stage {
+        case .provisioning: throw RenewalError.provisioningFailed(details)
+        case .verifying: throw RenewalError.verificationFailed(details)
         case .signing: throw RenewalError.codesignFailed(details)
         case .installing: throw RenewalError.installRejected(code: Int(result.exitCode), message: details)
         default: throw classified

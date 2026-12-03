@@ -29,7 +29,8 @@ public actor EnvironmentInspector {
     private let clock: any ClockProtocol
     private let store: StateStore
     private var cache: (TimeInterval, EnvironmentReport)?
-    private var probeTask: Task<EnvironmentReport, Never>?
+    private var probeTask: (id: UUID, task: Task<Void, Never>)?
+    private var waiters: [UUID: AsyncStream<EnvironmentReport>.Continuation] = [:]
 
     public init(runner: any ProcessRunning = LiveProcessRunner(), discovery: DeviceDiscoveryService? = nil,
                 clock: any ClockProtocol = SystemClock(), store: StateStore = StateStore()) {
@@ -42,13 +43,37 @@ public actor EnvironmentInspector {
     public func inspect(force: Bool = false) async -> EnvironmentReport {
         let uptime = await clock.monotonicTime
         if let cache, !force, uptime - cache.0 < 60 { return cache.1 }
-        if let probeTask { return await probeTask.value }
-        let task = Task { await collect() }
-        probeTask = task
-        let report = await task.value
-        cache = (uptime, report)
+        guard !Task.isCancelled else { return cache?.1 ?? EnvironmentReport() }
+        let waiter = UUID()
+        let (stream, continuation) = AsyncStream<EnvironmentReport>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        waiters[waiter] = continuation
+        if probeTask == nil {
+            let id = UUID()
+            probeTask = (id, Task {
+                let report = await collect()
+                let completedAt = await clock.monotonicTime
+                completeProbe(id, report: report, at: completedAt)
+            })
+        }
+        var iterator = stream.makeAsyncIterator()
+        let report = await iterator.next()
+        waiters.removeValue(forKey: waiter)
+        if waiters.isEmpty, let pending = probeTask {
+            pending.task.cancel()
+            probeTask = nil
+        }
+        return report ?? cache?.1 ?? EnvironmentReport()
+    }
+
+    private func completeProbe(_ id: UUID, report: EnvironmentReport, at completedAt: TimeInterval) {
+        guard probeTask?.id == id else { return }
+        cache = (completedAt, report)
         probeTask = nil
-        return report
+        for waiter in waiters.values {
+            waiter.yield(report)
+            waiter.finish()
+        }
+        waiters.removeAll()
     }
 
     private func collect() async -> EnvironmentReport {
@@ -61,7 +86,8 @@ public actor EnvironmentInspector {
         async let swiftVersion = output("xcrun", ["swift", "--version"])
         async let identityOutput = output("security", ["find-identity", "-v", "-p", "codesigning"])
         async let teamOutput = output("defaults", ["read", "com.apple.dt.Xcode", "IDEProvisioningTeams"])
-        async let discovered = try? discovery.discover()
+        async let discovered = try? discovery.discover(timeout: .seconds(15))
+        async let network = networkAvailable()
         let directory = await selected
         let xcodeVersion = await version?.split(whereSeparator: \.isNewline).first.map(String.init)
         let xcodePath = directory.flatMap { path in
@@ -86,12 +112,13 @@ public actor EnvironmentInspector {
             .appendingPathComponent("Library/Developer/Xcode/UserData/Provisioning Profiles")
         let profiles = (try? FileManager.default.contentsOfDirectory(at: profileDirectory,
                                     includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
-        let newest = profiles.filter { $0.pathExtension == "mobileprovision" }.max {
-            modificationDate($0) < modificationDate($1)
-        }
+        let newest = profiles.lazy.filter { $0.pathExtension == "mobileprovision" }
+            .map { ($0, modificationDate($0)) }.max { $0.1 < $1.1 }?.0
         let profile: ProvisioningProfileInfo?
-        if let newest { profile = try? await ProvisioningProfileParser(processRunner: runner).parse(contentsOf: newest) }
-        else { profile = nil }
+        if let newest, !Task.isCancelled {
+            profile = try? await ProvisioningProfileParser(processRunner: runner)
+                .parse(contentsOf: newest, timeout: .seconds(15))
+        } else { profile = nil }
         let teams = await teamOutput
         let signedIn = profile != nil || (teams?.contains("team") == true)
         let capacity = try? profileDirectory.deletingLastPathComponent().resourceValues(
@@ -110,10 +137,7 @@ public actor EnvironmentInspector {
             $0 < 3_000_000_000 ? .fail : ($0 < 10_000_000_000 ? .warn : .pass)
         } ?? .unknown
         let ledger = await quota
-        let recentAppIDs = ledger?.appIDCreations.values.count {
-            let age = date.timeIntervalSince($0)
-            return age >= 0 && age < 7 * 86_400
-        } ?? 0
+        let recentAppIDs = ledger?.occupiedAppIDs(at: date).count ?? 0
         let account = AppleAccountStatus(teamID: profile?.teamID, teamName: profile?.teamName, isSignedIn: signedIn,
                                          appIDsUsedInLast7Days: recentAppIDs,
                                          activeAppsPerDevice: ledger?.installedBundleIDs.mapValues(\.count) ?? [:])
@@ -138,7 +162,7 @@ public actor EnvironmentInspector {
             check(.diskSpace, "磁盘空间", freeSpace.map { ByteCountFormatter.string(fromByteCount: $0, countStyle: .file) } ?? "",
                   diskStatus),
             check(.profileDirectory, "描述文件", profileDirectory.path, profiles.isEmpty ? .warn : .pass, .openXcode),
-            check(.network, "网络", "检查本机网络连通性", await networkAvailable() ? .pass : .fail)
+            check(.network, "网络", "检查本机网络连通性", await network)
         ], account: account,
             xcodePath: xcodePath, developerDirectory: directory, xcodeVersion: xcodeVersion,
             signingIdentities: identities)
@@ -155,13 +179,31 @@ private func modificationDate(_ url: URL) -> Date {
     (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
 }
 
-private func networkAvailable() async -> Bool {
-    await withCheckedContinuation { continuation in
-        let monitor = NWPathMonitor()
-        monitor.pathUpdateHandler = { path in
-            monitor.cancel()
-            continuation.resume(returning: path.status == .satisfied)
+private func networkAvailable() async -> DiagnosticCheck.Status {
+    let (updates, continuation) = AsyncStream<Bool>.makeStream(bufferingPolicy: .bufferingNewest(1))
+    let monitor = NWPathMonitor()
+    monitor.pathUpdateHandler = { path in
+        continuation.yield(path.status == .satisfied)
+        continuation.finish()
+    }
+    monitor.start(queue: DispatchQueue(label: "OmniSign.network-probe"))
+    defer { monitor.cancel() }
+    return await networkStatus(updates: updates, timeout: .seconds(2))
+}
+
+func networkStatus(updates: AsyncStream<Bool>, timeout: Duration) async -> DiagnosticCheck.Status {
+    await withTaskGroup(of: DiagnosticCheck.Status.self) { group in
+        group.addTask {
+            var iterator = updates.makeAsyncIterator()
+            guard let available = await iterator.next() else { return .unknown }
+            return available ? .pass : .fail
         }
-        monitor.start(queue: DispatchQueue(label: "OmniSign.network-probe"))
+        group.addTask {
+            try? await Task.sleep(for: timeout)
+            return .unknown
+        }
+        let status = await group.next() ?? .unknown
+        group.cancelAll()
+        return status
     }
 }

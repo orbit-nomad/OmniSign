@@ -16,7 +16,9 @@ public actor RenewalScheduler {
     private var online: Set<UUID> = []
     private var lockRetryAfter: [UUID: Date] = [:]
     private var evaluating = false
-    private var probingDevices = false
+    private var deviceRefresh: Task<Void, Never>?
+    private var initialProbe: Task<EnvironmentReport, Never>?
+    private var pendingWrite: Task<Void, any Error>?
     private var generation = UUID()
     private var started = false
     private var stopping = false
@@ -44,6 +46,16 @@ public actor RenewalScheduler {
     }
 
     public func snapshot() -> SchedulerSnapshot { value }
+
+    deinit {
+        timer?.cancel()
+        monitor?.cancel()
+        deviceRefresh?.cancel()
+        initialProbe?.cancel()
+        for task in retries.values { task.cancel() }
+        for task in running.values { task.cancel() }
+        for continuation in streams.values { continuation.finish() }
+    }
 
     public func start() async {
         guard !started, !stopping else { return }
@@ -73,6 +85,7 @@ public actor RenewalScheduler {
                 value.isDemoMode = backend.isDemo
             }
         } catch {
+            guard session == generation else { return }
             addNotice(title: "无法读取本地状态", key: "state-read", detail: error.localizedDescription)
         }
         guard session == generation else { return }
@@ -81,8 +94,11 @@ public actor RenewalScheduler {
             publish(.snapshotChanged(value))
             return
         }
-        let report = await backend.probe()
+        let probe = Task { [backend] in await backend.probe() }
+        initialProbe = probe
+        let report = await probe.value
         guard session == generation else { return }
+        initialProbe = nil
         value.account = report.account
         value.diagnostics = report.diagnostics
         publish(.environmentChanged(report))
@@ -116,7 +132,10 @@ public actor RenewalScheduler {
         lockRetryAfter.removeAll()
         lastMonotonic = nil
         evaluating = false
-        probingDevices = false
+        deviceRefresh?.cancel()
+        deviceRefresh = nil
+        initialProbe?.cancel()
+        initialProbe = nil
         timer?.cancel()
         timer = nil
         monitor?.cancel()
@@ -130,6 +149,8 @@ public actor RenewalScheduler {
         streams.removeAll()
         for id in jobs.keys { await backend.cancel(jobID: id) }
         for task in jobs.values { await task.value }
+        _ = await pendingWrite?.result
+        pendingWrite = nil
         if shouldSave, !jobs.isEmpty {
             let now = await clock.now
             for index in value.jobs.indices {
@@ -137,7 +158,8 @@ public actor RenewalScheduler {
                     value.jobs[index].state = .pending(scheduledAt: now)
                 }
             }
-            try? await store.saveSnapshot(value)
+            value.pruneJobHistory()
+            try? await store.saveOrderedSnapshot(value)
         }
         _ = await lockAcquisition?.value
         lockAcquisition = nil
@@ -148,11 +170,11 @@ public actor RenewalScheduler {
     public func updatePolicy(_ policy: RenewalPolicy) async {
         guard ready, !isReadOnly else { return }
         let session = generation
+        let now = await clock.now
+        guard session == generation else { return }
         value.policy = policy
         for task in retries.values { task.cancel() }
         retries.removeAll()
-        let now = await clock.now
-        guard session == generation else { return }
         for index in value.jobs.indices {
             if case .failed(let attempt, let error, let previous) = value.jobs[index].state, previous != nil {
                 value.jobs[index].state = .failed(attempt: attempt, error: error,
@@ -167,6 +189,10 @@ public actor RenewalScheduler {
     public func replaceApps(_ apps: [SignedApp]) async {
         guard ready, !isReadOnly else { return }
         value.apps = apps
+        let currentApps = Set(apps.lazy.map(\.id))
+        for index in value.jobs.indices where !currentApps.contains(value.jobs[index].appID) {
+            cancelQueuedJob(at: index)
+        }
         value.devices = DeviceDiscoveryService.inferWatchCompanions(devices: value.devices, apps: apps)
         await commit()
     }
@@ -190,20 +216,29 @@ public actor RenewalScheduler {
         lastMonotonic = monotonic
         value.lastEvaluationAt = now
         value.nextEvaluationAt = now.addingTimeInterval(interval)
+        value.notices.removeAll { $0.expiresAt.map { $0 <= now } ?? false }
+        let latest = latestJobIndices()
+        let devices = Dictionary(grouping: value.devices.filter(\.isPaired), by: \.platform)
+        var queued: [RenewalJob] = []
         for app in value.apps where app.platform != .watch {
-            for device in value.devices where device.platform == app.platform && device.isPaired {
+            for device in devices[app.platform, default: []] {
                 guard let expiration = expiration(for: app, deviceID: device.id),
                       expiration.timeIntervalSince(now) < value.policy.renewalThreshold else { continue }
                 let crossed = previousEvaluation.map {
                     expiration.timeIntervalSince($0) >= value.policy.renewalThreshold
                 } ?? (expiration <= now)
-                if enqueue(app: app, device: device, trigger: crossed ? .thresholdCrossed : trigger, now: now), crossed {
+                let placement = Placement(app: app.id, device: device.id)
+                guard let job = makeJob(app: app, device: device, lastIndex: latest[placement],
+                                        trigger: crossed ? .thresholdCrossed : trigger, now: now) else { continue }
+                queued.append(job)
+                if crossed {
                     let notice = Notice(kind: .warning, title: "\(app.displayName) 即将过期",
                                         actions: [.renewApp(app.id)], dedupeKey: "threshold-\(app.id)", createdAt: now)
                     addNotice(notice)
                 }
             }
         }
+        value.jobs.insert(contentsOf: queued.reversed(), at: 0)
         launchPending(now: now)
         await commit()
         if session == generation { scheduleRetries() }
@@ -214,23 +249,34 @@ public actor RenewalScheduler {
         let session = generation
         let now = await clock.now
         guard session == generation else { return }
+        let latest = latestJobIndices()
+        let devices = Dictionary(grouping: value.devices.filter(\.isPaired), by: \.platform)
+        var queued: [RenewalJob] = []
         for app in value.apps where app.platform != .watch {
-            for device in value.devices where device.platform == app.platform && device.isPaired {
-                _ = enqueue(app: app, device: device, trigger: trigger, now: now)
+            for device in devices[app.platform, default: []] {
+                let placement = Placement(app: app.id, device: device.id)
+                if let job = makeJob(app: app, device: device, lastIndex: latest[placement], trigger: trigger, now: now) {
+                    queued.append(job)
+                }
             }
         }
+        value.jobs.insert(contentsOf: queued.reversed(), at: 0)
         launchPending(now: now)
         await commit()
     }
 
     public func renew(appID: UUID, deviceID: UUID) async {
-        guard ready, !isReadOnly,
-              let app = value.apps.first(where: { $0.id == appID && $0.platform != .watch }),
-              let device = value.devices.first(where: { $0.id == deviceID && $0.platform == app.platform }) else { return }
+        guard ready, !isReadOnly else { return }
         let session = generation
         let now = await clock.now
-        guard session == generation else { return }
-        _ = enqueue(app: app, device: device, trigger: .manual, now: now)
+        guard session == generation,
+              let app = value.apps.first(where: { $0.id == appID && $0.platform != .watch }),
+              let device = value.devices.first(where: { $0.id == deviceID && $0.platform == app.platform })
+        else { return }
+        let lastIndex = value.jobs.firstIndex { $0.appID == appID && $0.deviceID == deviceID }
+        if let job = makeJob(app: app, device: device, lastIndex: lastIndex, trigger: .manual, now: now) {
+            value.jobs.insert(job, at: 0)
+        }
         launchPending(now: now)
         await commit()
     }
@@ -290,25 +336,56 @@ public actor RenewalScheduler {
     }
 
     private func refreshDevices() async {
-        guard !probingDevices else { return }
-        probingDevices = true
+        if let deviceRefresh { return await deviceRefresh.value }
         let session = generation
-        defer { if session == generation { probingDevices = false } }
-        guard let discovered = try? await backend.discoverDevices(), session == generation else { return }
-        let devices = DeviceDiscoveryService.inferWatchCompanions(devices: discovered, apps: value.apps)
+        let refresh = Task { [weak self, backend, clock] in
+            let discovered = try? await backend.discoverDevices()
+            let now = await clock.now
+            await self?.applyDiscovery(discovered, at: now, session: session)
+        }
+        deviceRefresh = refresh
+        await refresh.value
+    }
+
+    private func applyDiscovery(_ discovered: [ManagedDevice]?, at now: Date, session: UUID) {
+        guard session == generation else { return }
+        defer { deviceRefresh = nil }
+        guard let discovered else { return }
+        var devices = DeviceDiscoveryService.inferWatchCompanions(devices: discovered, apps: value.apps)
+        for index in devices.indices { devices[index].lastObservedAt = now }
+        let detected = Set(devices.lazy.map(\.id))
         let current = Set(devices.filter { $0.isPaired && $0.lastSeenAt != nil && $0.isLocked != true }.map(\.id))
         let recovered = current.subtracting(online)
         online = current
-        var merged = devices
-        for previous in value.devices where !devices.contains(where: { $0.id == previous.id }) {
+        let activeDevices = Set(value.jobs.lazy.filter { self.running[$0.id] != nil }.map(\.deviceID))
+        let cutoff = now.addingTimeInterval(-30 * 86_400)
+        var retired = Set<UUID>()
+        for previous in value.devices where !detected.contains(previous.id) {
             var offline = previous
+            let lastObserved = previous.lastObservedAt ?? previous.lastSeenAt ?? now
+            guard lastObserved > cutoff || activeDevices.contains(previous.id) else {
+                retired.insert(previous.id)
+                continue
+            }
+            offline.lastObservedAt = lastObserved
             offline.lastSeenAt = nil
-            merged.append(offline)
+            devices.append(offline)
         }
-        value.devices = merged
+        value.devices = devices
+        if !retired.isEmpty {
+            for id in retired { lockRetryAfter.removeValue(forKey: id) }
+            for job in value.jobs where retired.contains(job.deviceID) {
+                retries.removeValue(forKey: job.id)?.cancel()
+            }
+            value.jobs.removeAll { retired.contains($0.deviceID) }
+            for index in value.apps.indices {
+                guard var expirations = value.apps[index].deviceExpirations else { continue }
+                for id in retired { expirations.removeValue(forKey: id) }
+                value.apps[index].deviceExpirations = expirations
+                if let earliest = expirations.values.min() { value.apps[index].expirationDate = earliest }
+            }
+        }
         if value.policy.renewOnDeviceReconnect {
-            let now = await clock.now
-            guard session == generation else { return }
             var checked = Set<Placement>()
             var recoveredLocks = Set<UUID>()
             for index in value.jobs.indices {
@@ -350,67 +427,85 @@ public actor RenewalScheduler {
         app.deviceExpirations?[deviceID] ?? app.expirationDate ?? app.deviceExpirations?.values.min()
     }
 
-    @discardableResult
-    private func enqueue(app: SignedApp, device: ManagedDevice, trigger: RenewalTrigger, now: Date) -> Bool {
-        let last = value.jobs.first { $0.appID == app.id && $0.deviceID == device.id }
+    private func cancelQueuedJob(at index: Int) {
+        switch value.jobs[index].state {
+        case .pending, .blocked, .failed(_, _, .some):
+            value.jobs[index].state = .cancelled
+            retries.removeValue(forKey: value.jobs[index].id)?.cancel()
+        default: break
+        }
+    }
+
+    private func latestJobIndices() -> [Placement: Int] {
+        var latest: [Placement: Int] = [:]
+        for (index, job) in value.jobs.enumerated() {
+            let placement = Placement(app: job.appID, device: job.deviceID)
+            if latest[placement] == nil { latest[placement] = index }
+        }
+        return latest
+    }
+
+    private func makeJob(app: SignedApp, device: ManagedDevice, lastIndex: Int?,
+                         trigger: RenewalTrigger, now: Date) -> RenewalJob? {
         var attempt = 0
         var lastChance = false
-        if let last {
+        if let lastIndex {
+            let last = value.jobs[lastIndex]
             switch last.state {
-            case .pending, .running, .blocked(.appLimitReached): return false
+            case .pending, .running, .blocked(.appLimitReached): return nil
             case .blocked:
-                if trigger != .manual { return false }
-                if let index = value.jobs.firstIndex(where: { $0.id == last.id }) {
-                    value.jobs[index].state = .cancelled
-                }
+                if trigger != .manual { return nil }
+                value.jobs[lastIndex].state = .cancelled
             case .failed(_, let error, let date):
                 if trigger != .manual {
                     guard date == nil, error.isRetryable, last.attempt >= max(1, value.policy.maxAttempts),
                           !last.isLastChance,
                           let expiration = expiration(for: app, deviceID: device.id),
-                          expiration.timeIntervalSince(now) < 6 * 3600 else { return false }
+                          expiration.timeIntervalSince(now) < 6 * 3600 else { return nil }
                     attempt = last.attempt
                     lastChance = true
                 } else {
-                    retries.removeValue(forKey: last.id)?.cancel()
+                    cancelQueuedJob(at: lastIndex)
                 }
             case .cancelled:
-                if trigger != .manual { return false }
+                if trigger != .manual { return nil }
             case .succeeded: break
             }
         }
         var job = RenewalJob(appID: app.id, deviceID: device.id, state: .pending(scheduledAt: now),
                              createdAt: now, trigger: trigger, attempt: attempt)
         job.lastChance = lastChance ? true : nil
-        value.jobs.insert(job, at: 0)
-        return true
+        return job
     }
 
     private func launchPending(now: Date) {
-        let candidates = value.jobs.filter {
-            if case .pending = $0.state { return true }
-            return false
-        }.sorted { lhs, rhs in
-            let left = value.apps.first { $0.id == lhs.appID }.flatMap { expiration(for: $0, deviceID: lhs.deviceID) }
-            let right = value.apps.first { $0.id == rhs.appID }.flatMap { expiration(for: $0, deviceID: rhs.deviceID) }
-            func rank(_ expiration: Date?, trigger: RenewalTrigger) -> Int {
-                let remaining = expiration?.timeIntervalSince(now) ?? .infinity
-                if remaining < value.policy.urgentThreshold { return 0 }
-                if remaining < value.policy.renewalThreshold { return 1 }
-                return trigger == .manual ? 2 : 3
+        guard running.count < min(2, max(1, value.policy.maxConcurrentBuilds)) else { return }
+        let apps = Dictionary(value.apps.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let devices = Dictionary(value.devices.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        var busyDevices = Set(value.jobs.lazy.filter { self.running[$0.id] != nil }.map(\.deviceID))
+        let candidates = value.jobs.indices.compactMap { index -> (index: Int, rank: Int, expires: Date)? in
+            let job = value.jobs[index]
+            guard case .pending = job.state, let app = apps[job.appID], devices[job.deviceID] != nil else {
+                return nil
             }
-            let leftRank = rank(left, trigger: lhs.trigger)
-            let rightRank = rank(right, trigger: rhs.trigger)
-            if leftRank != rightRank { return leftRank < rightRank }
-            if left != right { return (left ?? .distantFuture) < (right ?? .distantFuture) }
-            return lhs.createdAt < rhs.createdAt
+            let expires = expiration(for: app, deviceID: job.deviceID) ?? .distantFuture
+            let remaining = expires.timeIntervalSince(now)
+            let rank: Int
+            if remaining < value.policy.urgentThreshold { rank = 0 }
+            else if remaining < value.policy.renewalThreshold { rank = 1 }
+            else { rank = job.trigger == .manual ? 2 : 3 }
+            return (index, rank, expires)
+        }.sorted { lhs, rhs in
+            if lhs.rank != rhs.rank { return lhs.rank < rhs.rank }
+            if lhs.expires != rhs.expires { return lhs.expires < rhs.expires }
+            return value.jobs[lhs.index].createdAt < value.jobs[rhs.index].createdAt
         }
-        for job in candidates {
+        for candidate in candidates {
             guard running.count < min(2, max(1, value.policy.maxConcurrentBuilds)) else { break }
-            guard let index = value.jobs.firstIndex(where: { $0.id == job.id }),
-                  let app = value.apps.first(where: { $0.id == job.appID }),
-                  let device = value.devices.first(where: { $0.id == job.deviceID }),
-                  !value.jobs.contains(where: { $0.deviceID == device.id && running[$0.id] != nil }) else { continue }
+            let index = candidate.index
+            let job = value.jobs[index]
+            guard let app = apps[job.appID], let device = devices[job.deviceID],
+                  !busyDevices.contains(device.id) else { continue }
             if device.isLocked == true || device.lastSeenAt == nil {
                 value.jobs[index].state = .blocked(reason: device.isLocked == true ? .deviceLocked : .deviceUnreachable)
                 continue
@@ -418,6 +513,7 @@ public actor RenewalScheduler {
             var runningJob = job
             runningJob.state = .running(stage: .resolving, startedAt: now, progress: 0)
             value.jobs[index] = runningJob
+            busyDevices.insert(device.id)
             launch(runningJob, app: app, device: device)
         }
     }
@@ -425,7 +521,7 @@ public actor RenewalScheduler {
     private func launch(_ job: RenewalJob, app: SignedApp, device: ManagedDevice) {
         let session = generation
         running[job.id] = Task { [weak self, backend] in
-            let (stream, updates) = AsyncStream<(RenewalStage, Double)>.makeStream()
+            let (stream, updates) = AsyncStream<(RenewalStage, Double)>.makeStream(bufferingPolicy: .bufferingNewest(8))
             let listener = Task { [weak self] in
                 for await (stage, fraction) in stream {
                     await self?.receiveProgress(jobID: job.id, stage: stage, fraction: fraction, session: session)
@@ -436,7 +532,7 @@ public actor RenewalScheduler {
             } }
             updates.finish()
             await listener.value
-            await self?.finish(job: job, result: result, cancelled: Task.isCancelled, session: session)
+            await self?.finish(job: job, app: app, result: result, cancelled: Task.isCancelled, session: session)
         }
     }
 
@@ -448,7 +544,7 @@ public actor RenewalScheduler {
         publish(.snapshotChanged(value))
     }
 
-    private func finish(job: RenewalJob, result: Result<RenewalOutcome, any Error>, cancelled: Bool,
+    private func finish(job: RenewalJob, app: SignedApp, result: Result<RenewalOutcome, any Error>, cancelled: Bool,
                         session: UUID) async {
         let now = await clock.now
         guard session == generation else { return }
@@ -459,7 +555,9 @@ public actor RenewalScheduler {
                 switch result {
                 case .success(let outcome):
                     value.jobs[index].state = .succeeded(expiration: outcome.newExpiration)
-                    if let appIndex = value.apps.firstIndex(where: { $0.id == job.appID }) {
+                    if let appIndex = value.apps.firstIndex(where: {
+                        $0.id == job.appID && $0.bundleID == app.bundleID && $0.platform == app.platform
+                    }) {
                         var expirations = value.apps[appIndex].deviceExpirations ?? [:]
                         if let previous = value.apps[appIndex].expirationDate {
                             for device in value.devices where device.platform == value.apps[appIndex].platform {
@@ -498,8 +596,8 @@ public actor RenewalScheduler {
             }
         }
         if ready { launchPending(now: now) }
+        if ready { scheduleRetries() }
         await commit()
-        if ready, session == generation { scheduleRetries() }
     }
 
     private func retryDate(error: RenewalError, count: Int, job: RenewalJob, now: Date) -> Date? {
@@ -516,13 +614,14 @@ public actor RenewalScheduler {
     }
 
     private func scheduleRetries() {
-        for job in value.jobs where retries[job.id] == nil {
-            guard case .failed(_, _, let deadline?) = job.state,
-                  value.jobs.first(where: { $0.appID == job.appID && $0.deviceID == job.deviceID })?.id == job.id else { continue }
+        var seen = Set<Placement>()
+        for job in value.jobs {
+            let placement = Placement(app: job.appID, device: job.deviceID)
+            guard seen.insert(placement).inserted, retries[job.id] == nil,
+                  case .failed(_, _, let deadline?) = job.state else { continue }
             retries[job.id] = Task { [weak self, clock] in
                 do {
-                    let now = await clock.now
-                    try await clock.sleep(for: .seconds(max(0, deadline.timeIntervalSince(now))))
+                    try await clock.sleep(until: deadline)
                     try Task.checkCancellation()
                     await self?.retry(jobID: job.id, deadline: deadline)
                 } catch {}
@@ -532,12 +631,12 @@ public actor RenewalScheduler {
 
     private func retry(jobID: UUID, deadline: Date) async {
         guard ready, !Task.isCancelled else { return }
+        let session = generation
+        let now = await clock.now
+        guard session == generation, !Task.isCancelled else { return }
         retries.removeValue(forKey: jobID)
         guard let index = value.jobs.firstIndex(where: { $0.id == jobID }),
               case .failed(_, _, let scheduled) = value.jobs[index].state, scheduled == deadline else { return }
-        let now = await clock.now
-        guard !Task.isCancelled, value.jobs.indices.contains(index), value.jobs[index].id == jobID,
-              case .failed(_, _, let current) = value.jobs[index].state, current == deadline else { return }
         value.jobs[index].state = .pending(scheduledAt: now)
         launchPending(now: now)
         await commit()
@@ -550,14 +649,22 @@ public actor RenewalScheduler {
     private func addNotice(_ notice: Notice) {
         value.notices.removeAll { $0.dedupeKey == notice.dedupeKey }
         value.notices.append(notice)
+        if value.notices.count > 200 { value.notices.removeFirst(value.notices.count - 200) }
         publish(.notice(notice))
     }
 
     private func commit() async {
+        value.pruneJobHistory()
         publish(.snapshotChanged(value))
         guard !isReadOnly else { return }
         let session = generation
-        do { try await store.saveSnapshot(value) }
+        let previous = pendingWrite
+        let write = Task { [store, snapshot = value] in
+            _ = await previous?.result
+            try await store.saveOrderedSnapshot(snapshot)
+        }
+        pendingWrite = write
+        do { try await write.value }
         catch {
             guard session == generation else { return }
             addNotice(title: "无法保存本地状态", key: "state-write", detail: error.localizedDescription)

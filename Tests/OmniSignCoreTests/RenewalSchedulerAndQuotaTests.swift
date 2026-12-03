@@ -330,6 +330,31 @@ struct RenewalSchedulerTests: Sendable {
         await finishScheduler(fixture)
     }
 
+    @Test("A device absent for 30 days loses its blocked jobs and pinned expiration")
+    func staleDeviceRetires() async throws {
+        let fixture = try await makeSchedulerFixture()
+        await fixture.scheduler.start()
+        var app = fixture.app
+        app.deviceExpirations = [fixture.device.id: .distantFuture]
+        await fixture.scheduler.replaceApps([app])
+        await fixture.backend.setDevices([])
+        await fixture.scheduler.evaluate(trigger: .wake)
+        await fixture.scheduler.renew(appID: fixture.app.id, deviceID: fixture.device.id)
+        let offline = await fixture.scheduler.snapshot()
+        #expect(offline.devices.count == 1)
+        #expect(offline.devices.first?.lastSeenAt == nil)
+        #expect(offline.jobs.first?.state == .blocked(reason: .deviceUnreachable))
+        let now = await fixture.clock.now
+        await fixture.clock.setNow(now.addingTimeInterval(30 * 86_400))
+        await fixture.scheduler.evaluate(trigger: .wake)
+        let retired = await fixture.scheduler.snapshot()
+        #expect(retired.devices.isEmpty)
+        #expect(retired.jobs.isEmpty)
+        #expect(retired.apps.first?.deviceExpirations?.isEmpty == true)
+        #expect(try await fixture.store.loadSnapshot().devices.isEmpty)
+        await finishScheduler(fixture)
+    }
+
     @Test("Manual renewAll skips watch apps")
     func manualRenewAllSkipsWatchApps() async throws {
         let fixture = try await makeSchedulerFixture(expirationOffset: 7 * 86_400)
@@ -527,7 +552,7 @@ struct StateStoreTests {
                                  lastEvaluationAt: now, nextEvaluationAt: now.addingTimeInterval(900))
     }
 
-    @Test("Snapshot round-trips through atomic JSON files")
+    @Test("Snapshot round-trips through one private atomic JSON file")
     func snapshotRoundTrip() async throws {
         let temp = try TempDirectory()
         defer { temp.remove() }
@@ -539,13 +564,15 @@ struct StateStoreTests {
 
         #expect(loaded == snapshot)
         let directory = store.directory
-        for name in ["state.json", "settings.json", "jobs.json"] {
-            #expect(FileManager.default.fileExists(atPath: directory.appendingPathComponent(name).path))
-            #expect(try posixPermissions(at: directory.appendingPathComponent(name)) & 0o777 == 0o600)
-        }
+        let state = directory.appendingPathComponent("state.json")
+        #expect(try posixPermissions(at: state) & 0o777 == 0o600)
         #expect(try posixPermissions(at: directory) & 0o777 == 0o700)
         let entries = try FileManager.default.contentsOfDirectory(atPath: directory.path)
-        #expect(!entries.contains { $0.hasSuffix(".tmp") })
+        #expect(entries == ["state.json"])
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: directory.path)
+        try await store.saveSnapshot(snapshot)
+        #expect(try posixPermissions(at: directory) & 0o777 == 0o700)
     }
 
     @Test("Only the newest 200 jobs are persisted")
@@ -566,6 +593,26 @@ struct StateStoreTests {
         #expect(loaded.jobs.count == 200)
         #expect(loaded.jobs.first?.createdAt == now.addingTimeInterval(204))
         #expect(loaded.jobs.last?.createdAt == now.addingTimeInterval(5))
+    }
+
+    @Test("Old live work survives the terminal history limit")
+    func historyRetainsLiveWork() async throws {
+        let temp = try TempDirectory()
+        defer { temp.remove() }
+        let store = StateStore(directory: temp.url("State"))
+        var snapshot = sampleSnapshot()
+        let app = try #require(snapshot.apps.first)
+        let device = try #require(snapshot.devices.first)
+        let pending = RenewalJob(appID: app.id, deviceID: device.id, state: .pending(scheduledAt: now),
+                                 createdAt: now.addingTimeInterval(-1), trigger: .timer)
+        snapshot.jobs = (0..<205).map { index in
+            RenewalJob(appID: UUID(), deviceID: device.id, state: .cancelled,
+                       createdAt: now.addingTimeInterval(Double(index)), trigger: .timer)
+        } + [pending]
+        try await store.saveSnapshot(snapshot)
+        let loaded = try await store.loadSnapshot()
+        #expect(loaded.jobs.count == 201)
+        #expect(loaded.jobs.contains(pending))
     }
 
     @Test("Corrupt state is backed up, reported, and recovered")
@@ -610,21 +657,29 @@ struct StateStoreTests {
         #expect(backups.isEmpty)
     }
 
-    @Test("Corrupt settings fall back without losing state")
-    func corruptSettingsRecovery() async throws {
+    @Test("Legacy policy and jobs migrate, then the snapshot is authoritative")
+    func legacyMigration() async throws {
         let temp = try TempDirectory()
         defer { temp.remove() }
         let store = StateStore(directory: temp.url("State"), mode: .live)
         let snapshot = sampleSnapshot()
-        try await store.saveSnapshot(snapshot)
         let settingsURL = store.directory.appendingPathComponent("settings.json")
+        let jobsURL = store.directory.appendingPathComponent("jobs.json")
+        try FileManager.default.createDirectory(at: store.directory, withIntermediateDirectories: true)
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        try encoder.encode(snapshot.policy).write(to: settingsURL)
+        try encoder.encode(snapshot.jobs).write(to: jobsURL)
+        let legacy = try await store.loadSnapshot()
+        #expect(legacy.policy == snapshot.policy)
+        #expect(legacy.jobs == snapshot.jobs)
+
+        try await store.saveSnapshot(snapshot)
         try Data("not a policy".utf8).write(to: settingsURL)
+        try Data("not a job log".utf8).write(to: jobsURL)
 
         let loaded = try await store.loadSnapshot()
-        #expect(loaded.notices.contains { $0.dedupeKey == "corrupt-settings.json" })
-        #expect(loaded.devices == snapshot.devices)
-        #expect(loaded.policy.renewalThreshold == 3600)
-        #expect(!FileManager.default.fileExists(atPath: settingsURL.path))
+        #expect(loaded == snapshot)
     }
 
     @Test("Live and Demo stores use isolated directories")
@@ -709,8 +764,9 @@ struct StateStoreTests {
         try await store.reserveProvisioning(jobID: firstJob, bundleID: "com.new.one", deviceID: device,
                                             installed: ["com.installed"], isNewAppID: true,
                                             accountKind: .freePersonal, now: now)
+        let reopened = StateStore(directory: store.directory)
         do {
-            try await store.reserveProvisioning(jobID: secondJob, bundleID: "com.new.two", deviceID: device,
+            try await reopened.reserveProvisioning(jobID: secondJob, bundleID: "com.new.two", deviceID: device,
                                                 installed: ["com.installed"], isNewAppID: true,
                                                 accountKind: .freePersonal, now: now)
             Issue.record("Expected quotaExceeded due to an outstanding reservation")
@@ -718,8 +774,8 @@ struct StateStoreTests {
             #expect(error == .quotaExceeded)
         }
 
-        await store.releaseProvisioning(jobID: firstJob)
-        try await store.reserveProvisioning(jobID: secondJob, bundleID: "com.new.two", deviceID: device,
+        try await reopened.releaseProvisioning(jobID: firstJob)
+        try await reopened.reserveProvisioning(jobID: secondJob, bundleID: "com.new.two", deviceID: device,
                                             installed: ["com.installed"], isNewAppID: true,
                                             accountKind: .freePersonal, now: now)
     }
@@ -732,10 +788,18 @@ struct StateStoreTests {
         try await store.saveQuota(.init(appIDCreations: [
             "com.old": now.addingTimeInterval(-8 * 86_400),
         ]))
-        try await store.recordProvisioning(bundleID: "com.new", at: now)
+        let orphan = UUID()
+        let job = UUID()
+        try await store.reserveProvisioning(jobID: orphan, bundleID: "com.orphan", deviceID: UUID(), installed: [],
+                                            isNewAppID: true, accountKind: .freePersonal,
+                                            now: now.addingTimeInterval(-7 * 86_400))
+        try await store.reserveProvisioning(jobID: job, bundleID: "com.new", deviceID: UUID(), installed: [],
+                                            isNewAppID: true, accountKind: .freePersonal, now: now)
+        try await store.recordProvisioning(jobID: job, at: now)
         let ledger = try await store.loadQuota()
         #expect(ledger.appIDCreations["com.old"] == nil)
         #expect(ledger.appIDCreations["com.new"] == now)
+        #expect(ledger.reservations?.isEmpty == true)
     }
 }
 

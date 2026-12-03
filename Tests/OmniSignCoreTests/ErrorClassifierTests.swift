@@ -19,7 +19,7 @@ struct ErrorClassifierTests {
             ("Authentication failed. Please sign in to your Apple ID.", Int32(65), .authRequired),
             ("Invalid credentials supplied for account.", Int32(65), .authRequired),
             ("Your session has expired. Please log in again.", Int32(65), .authRequired),
-            ("The operation couldn’t be completed. (error -1000.)", Int32(65), .authRequired),
+            ("Error Domain=DVTDeveloperAccountErrorDomain Code=-1000", Int32(65), .authRequired),
             ("Two-factor authentication failed for this account.", Int32(65), .authRequired),
             ("Unable to authenticate with the Apple developer service.", Int32(65), .authRequired),
 
@@ -79,7 +79,9 @@ struct ErrorClassifierTests {
     func unrelatedErrorTerms() {
         let messages = ["The archive is locked", "The device is not locked",
                         "Disk quota exceeded", "Listed App IDs successfully",
-                        "Generated temporary node -1000", "The operation failed (error -10001)"]
+                        "Generated temporary node -1000", "The operation failed (error -1000)",
+                        "DVTDeveloperAccountErrorDomain Code=-10001", "Device Developer Mode is enabled",
+                        "Unable to connect to the package repository", "Waiting for the build agent timed out"]
         for message in messages {
             #expect(ErrorClassifier.classify(stderr: message, exitCode: 1) == .unknown(message: message, exitCode: 1))
         }

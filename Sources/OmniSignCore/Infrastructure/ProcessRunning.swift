@@ -79,13 +79,20 @@ public struct LiveProcessRunner: ProcessRunning {
                            "HOME": FileManager.default.homeDirectoryForCurrentUser.path,
                            "LANG": "en_US.UTF-8", "LC_ALL": "en_US.UTF-8"]
         environment["DEVELOPER_DIR"] = developerDirectory
+        let inherited = ProcessInfo.processInfo.environment
+        for name in ["TMPDIR", "USER", "LOGNAME"] { environment[name] = inherited[name] }
         process.environment = environment.merging(command.environment) { _, supplied in supplied }
         process.standardInput = FileHandle.nullDevice
         process.standardOutput = out
         process.standardError = err
         let clock = ContinuousClock()
         let start = clock.now
+        try Task.checkCancellation()
         try process.run()
+        let pid = process.processIdentifier
+        // Foundation launches commands in a separate group on macOS. Check
+        // that before signalling the group, since a negative PID signals peers.
+        let group = getpgid(pid) == pid ? -pid : nil
         do {
             while process.isRunning {
                 if start.duration(to: clock.now) >= command.timeout { throw ProcessError.timedOut }
@@ -93,28 +100,42 @@ public struct LiveProcessRunner: ProcessRunning {
             }
             try Task.checkCancellation()
         } catch {
-            if process.isRunning {
+            if let group, kill(group, SIGTERM) == 0 {
+                await Task.detached {
+                    let deadline = clock.now.advanced(by: .seconds(2))
+                    while kill(group, 0) == 0 && clock.now < deadline {
+                        try? await Task.sleep(for: .milliseconds(25))
+                    }
+                    if kill(group, 0) == 0 { kill(group, SIGKILL) }
+                }.value
+            } else if process.isRunning {
                 process.terminate()
-                let deadline = clock.now.advanced(by: .seconds(2))
-                while process.isRunning && clock.now < deadline {
-                    await Task.detached { try? await Task.sleep(for: .milliseconds(25)) }.value
-                }
-                if process.isRunning { kill(process.processIdentifier, SIGKILL) }
-                process.waitUntilExit()
+                await Task.detached {
+                    let deadline = clock.now.advanced(by: .seconds(2))
+                    while process.isRunning && clock.now < deadline {
+                        try? await Task.sleep(for: .milliseconds(25))
+                    }
+                    if process.isRunning { kill(pid, SIGKILL) }
+                }.value
             }
+            await Task.detached { process.waitUntilExit() }.value
             throw error
         }
         if process.terminationReason == .uncaughtSignal {
             throw ProcessError.processCrashed(signal: process.terminationStatus)
         }
         let limit = min(max(0, command.stdoutLimit), Int.max - 1)
-        try out.seek(toOffset: 0)
-        try err.seek(toOffset: 0)
-        let stdout = try out.read(upToCount: limit + 1) ?? Data()
-        let stderr = try err.read(upToCount: limit + 1) ?? Data()
+        let stdout = try readOutput(outURL, limit: limit)
+        let stderr = try readOutput(errURL, limit: limit)
         return CommandResult(exitCode: process.terminationStatus, stdout: Data(stdout.prefix(limit)),
                              stderr: Data(stderr.prefix(limit)), duration: start.duration(to: clock.now).timeInterval,
                              wasTruncated: stdout.count > limit || stderr.count > limit)
+    }
+
+    private func readOutput(_ url: URL, limit: Int) throws -> Data {
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        return try handle.read(upToCount: limit + 1) ?? Data()
     }
 }
 

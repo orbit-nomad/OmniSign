@@ -11,8 +11,12 @@ public struct ProvisioningProfileParser: Sendable {
     public init(processRunner: any ProcessRunning = LiveProcessRunner()) { runner = processRunner }
 
     public func parse(contentsOf url: URL) async throws -> ProvisioningProfileInfo {
+        try await parse(contentsOf: url, timeout: .seconds(60))
+    }
+
+    func parse(contentsOf url: URL, timeout: Duration) async throws -> ProvisioningProfileInfo {
         let result = try await runner.run(Command(executable: URL(fileURLWithPath: "/usr/bin/security"),
-                                                   arguments: ["cms", "-D", "-i", url.path]))
+                                                   arguments: ["cms", "-D", "-i", url.path], timeout: timeout))
         guard result.exitCode == 0 else {
             throw ProfileParseError.cmsDecodeFailed(String(decoding: result.stderr, as: UTF8.self))
         }

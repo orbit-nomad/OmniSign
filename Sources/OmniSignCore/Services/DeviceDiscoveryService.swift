@@ -19,17 +19,23 @@ public actor DeviceDiscoveryService: DeviceProviding {
     public func discoverDevices() async throws -> [ManagedDevice] { try await discover() }
 
     public func discover() async throws -> [ManagedDevice] {
+        try await discover(timeout: .seconds(60))
+    }
+
+    func discover(timeout: Duration) async throws -> [ManagedDevice] {
         if let demo { return try await demo.discoverDevices() }
-        let result = try await deviceJSON(runner: runner, arguments: ["list", "devices"])
+        let result = try await deviceJSON(runner: runner, arguments: ["list", "devices"], timeout: timeout)
         return try Self.decodeJSON(result)
     }
+
+    deinit { monitor?.cancel() }
 
     public func startMonitoring(interval: Duration = .seconds(20)) -> AsyncStream<[ManagedDevice]> {
         stopMonitoring()
         let (stream, continuation) = AsyncStream<[ManagedDevice]>.makeStream(bufferingPolicy: .bufferingNewest(1))
         let task = Task { [weak self] in
             while !Task.isCancelled, self != nil {
-                if let devices = try? await self?.discover() { continuation.yield(devices) }
+                if let devices = try? await self?.discover(), !Task.isCancelled { continuation.yield(devices) }
                 do { try await Task.sleep(for: max(.milliseconds(100), interval)) }
                 catch { break }
             }
@@ -52,6 +58,7 @@ public actor DeviceDiscoveryService: DeviceProviding {
         var found: [ManagedDevice] = []
         var seen: Set<String> = []
         var companions: [UUID: String] = [:]
+        var identifiers: [String: UUID] = [:]
         for entry in entries {
             let hardware = entry["hardwareProperties"] as? [String: Any] ?? [:]
             let properties = entry["deviceProperties"] as? [String: Any] ?? [:]
@@ -77,6 +84,8 @@ public actor DeviceDiscoveryService: DeviceProviding {
             let reachable = tunnel == "connected" || (tunnel == nil && transport == "wired" && paired)
             let mode = properties["developerModeStatus"] as? String
             let id = stableID(udid)
+            identifiers[udid.lowercased()] = id
+            if let hardwareID = hardware["udid"] as? String { identifiers[hardwareID.lowercased()] = id }
             companions[id] = (connection["companionDeviceIdentifier"] ?? properties["companionDeviceIdentifier"]) as? String
             var device = ManagedDevice(id: id, udid: udid, name: properties["name"] as? String ?? marketing,
                 platform: platform, productType: product, marketingName: marketing,
@@ -93,7 +102,7 @@ public actor DeviceDiscoveryService: DeviceProviding {
         return found.map { device in
             var device = device
             if let companion = companions[device.id] {
-                device.companionDeviceID = found.first { $0.udid.caseInsensitiveCompare(companion) == .orderedSame }?.id
+                device.companionDeviceID = identifiers[companion.lowercased()]
             } else if device.platform == .watch, device.isPaired, phones.count == 1 {
                 device.companionDeviceID = phones.first?.id
             }
@@ -103,8 +112,9 @@ public actor DeviceDiscoveryService: DeviceProviding {
 
     public nonisolated static func inferWatchCompanions(devices: [ManagedDevice], apps: [SignedApp]) -> [ManagedDevice] {
         guard apps.contains(where: { $0.isWatchCompanion && $0.platform == .iPhone }) else { return devices }
+        let companionIDs = Set(devices.lazy.filter { $0.platform == .watch }.compactMap(\.companionDeviceID))
         let inferred = devices.filter { $0.platform == .iPhone && $0.isPaired }.compactMap { phone -> ManagedDevice? in
-            guard !devices.contains(where: { $0.platform == .watch && $0.companionDeviceID == phone.id }) else { return nil }
+            guard !companionIDs.contains(phone.id) else { return nil }
             let identifier = "watch-companion-\(phone.id)"
             return ManagedDevice(id: stableID(identifier), udid: identifier, name: "Apple Watch",
                 platform: .watch, productType: "Watch", marketingName: "Apple Watch", osVersion: "",

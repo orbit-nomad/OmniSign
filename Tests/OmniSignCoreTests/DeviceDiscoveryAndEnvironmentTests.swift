@@ -300,10 +300,59 @@ struct DeviceDiscoveryTests {
         let uuid = UUID()
         #expect(stableID(uuid.uuidString) == uuid)
     }
+
+    @Test("Explicit watch companion matches a hardware UDID when discovery uses CoreDevice identifiers")
+    func hardwareCompanionIdentifier() throws {
+        let data = Data(#"""
+        {"devices":[
+          {"identifier":"phone-coredevice","hardwareProperties":{"udid":"hardware-phone","productType":"iPhone17,1"},
+           "connectionProperties":{"pairingState":"paired","transportType":"wired"}},
+          {"identifier":"watch-coredevice","hardwareProperties":{"productType":"Watch7,5"},
+           "connectionProperties":{"companionDeviceIdentifier":"HARDWARE-PHONE"}}
+        ]}
+        """#.utf8)
+        let devices = try DeviceDiscoveryService.decodeJSON(data)
+        let phone = try #require(devices.first { $0.platform == .iPhone })
+        #expect(phone.lastSeenAt != nil)
+        #expect(devices.first { $0.platform == .watch }?.companionDeviceID == phone.id)
+    }
 }
 
 @Suite("EnvironmentInspector")
 struct EnvironmentInspectorTests {
+    @Test("An unanswered network probe times out and an outstanding wait can be cancelled")
+    func networkProbeTimeoutAndCancellation() async {
+        let (updates, continuation) = AsyncStream<Bool>.makeStream()
+        defer { continuation.finish() }
+        #expect(await networkStatus(updates: updates, timeout: .milliseconds(30)) == .unknown)
+
+        let (cancelledUpdates, cancelledContinuation) = AsyncStream<Bool>.makeStream()
+        defer { cancelledContinuation.finish() }
+        let probe = Task { await networkStatus(updates: cancelledUpdates, timeout: .seconds(5)) }
+        probe.cancel()
+        #expect(await probe.value == .unknown)
+    }
+
+    @Test("A slow coalesced probe gets its full cache lifetime after completion")
+    func probeCacheStartsOnCompletion() async throws {
+        let temp = try TempDirectory()
+        defer { temp.remove() }
+        let gate = Gate()
+        let clock = ManualClock()
+        let runner = FakeProcessRunner { command in
+            if command.toolName == "xcode-select" { try await gate.wait() }
+            return .failure("unavailable", exitCode: 1)
+        }
+        let inspector = EnvironmentInspector(runner: runner, clock: clock, store: StateStore(directory: temp.url))
+        let first = Task { await inspector.inspect() }
+        await gate.waitUntilEntered()
+        await clock.advance(by: .seconds(120))
+        await gate.open()
+        let initialReport = await first.value
+        let initialCalls = await runner.commands.count
+        #expect(await inspector.inspect() == initialReport)
+        #expect(await runner.commands.count == initialCalls)
+    }
 
     private struct ProbeOutput {
         var xcodeSelect = "/Applications/Xcode.app/Contents/Developer\n"

@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 public actor StateStore {
@@ -6,7 +7,6 @@ public actor StateStore {
     public nonisolated let directory: URL
     public nonisolated let mode: Mode
     private var warnings: [Notice] = []
-    var provisioningReservations: [UUID: String] = [:]
 
     public init(directory: URL = FileManager.default.homeDirectoryForCurrentUser
         .appendingPathComponent("Library/Application Support/OmniSign"), mode: Mode = .live) {
@@ -17,10 +17,15 @@ public actor StateStore {
 
     public func loadSnapshot(recoverCorruption: Bool = true) throws -> SchedulerSnapshot {
         let main = try read(SchedulerSnapshot.self, name: "state.json", recoverCorruption: recoverCorruption)
-        let settings = try read(RenewalPolicy.self, name: "settings.json", recoverCorruption: recoverCorruption)
-        let jobs = try read([RenewalJob].self, name: "jobs.json", recoverCorruption: recoverCorruption)
-        var snapshot = main ?? SchedulerSnapshot(policy: settings ?? RenewalPolicy())
-        if main == nil { snapshot.jobs = jobs ?? [] }
+        var snapshot: SchedulerSnapshot
+        if let main {
+            snapshot = main
+        } else {
+            let settings = try read(RenewalPolicy.self, name: "settings.json", recoverCorruption: recoverCorruption)
+            let jobs = try read([RenewalJob].self, name: "jobs.json", recoverCorruption: recoverCorruption)
+            snapshot = SchedulerSnapshot(jobs: jobs ?? [], policy: settings ?? RenewalPolicy())
+        }
+        snapshot.pruneJobHistory()
         snapshot.notices.append(contentsOf: warnings)
         warnings.removeAll()
         snapshot.isDemoMode = mode == .demo
@@ -29,11 +34,14 @@ public actor StateStore {
 
     public func saveSnapshot(_ snapshot: SchedulerSnapshot) throws {
         var persisted = snapshot
-        persisted.jobs = Array(snapshot.jobs.sorted { $0.createdAt > $1.createdAt }.prefix(200))
-        try write(persisted.policy, name: "settings.json")
-        try write(persisted.jobs, name: "jobs.json")
-        try write(persisted, name: "state.json")
+        // Older callers can pass chronological history. Keep the latest job
+        // for each placement at the head of the persisted log.
+        persisted.jobs.sort { $0.createdAt > $1.createdAt }
+        persisted.pruneJobHistory()
+        try saveOrderedSnapshot(persisted)
     }
+
+    func saveOrderedSnapshot(_ snapshot: SchedulerSnapshot) throws { try write(snapshot, name: "state.json") }
 
     public func saveProfile(_ profile: ProvisioningProfileInfo) throws {
         try write(profile, name: "cache/profiles/\(profile.uuid.uuidString).json")
@@ -44,7 +52,7 @@ public actor StateStore {
     }
 
     public func loadQuota() throws -> QuotaTracker.Ledger {
-        try read(QuotaTracker.Ledger.self, name: "quota.json") ?? .init()
+        try read(QuotaTracker.Ledger.self, name: "quota.json", failOnCorruption: true) ?? .init()
     }
 
     public func saveQuota(_ ledger: QuotaTracker.Ledger) throws { try write(ledger, name: "quota.json") }
@@ -56,11 +64,19 @@ public actor StateStore {
     }
 
     private func createDirectory(_ url: URL) throws {
-        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true,
-                                                attributes: [.posixPermissions: 0o700])
+        let manager = FileManager.default
+        try manager.createDirectory(at: directory, withIntermediateDirectories: true,
+                                    attributes: [.posixPermissions: 0o700])
+        try manager.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directory.path)
+        if url != directory {
+            try manager.createDirectory(at: url, withIntermediateDirectories: true,
+                                        attributes: [.posixPermissions: 0o700])
+            try manager.setAttributes([.posixPermissions: 0o700], ofItemAtPath: url.path)
+        }
     }
 
-    private func read<T: Decodable>(_ type: T.Type, name: String, recoverCorruption: Bool = true) throws -> T? {
+    private func read<T: Decodable>(_ type: T.Type, name: String, recoverCorruption: Bool = true,
+                                    failOnCorruption: Bool = false) throws -> T? {
         let url = directory.appendingPathComponent(name)
         let data: Data
         do { data = try Data(contentsOf: url) }
@@ -69,6 +85,7 @@ public actor StateStore {
         decoder.dateDecodingStrategy = .iso8601
         do { return try decoder.decode(type, from: data) }
         catch {
+            if failOnCorruption { throw error }
             if recoverCorruption {
                 let backup = url.appendingPathExtension("corrupt-\(Int(Date().timeIntervalSince1970))-\(UUID())")
                 try FileManager.default.moveItem(at: url, to: backup)
@@ -90,11 +107,19 @@ public actor StateStore {
         let temporary = parent.appendingPathComponent(UUID().uuidString + ".tmp")
         defer { try? FileManager.default.removeItem(at: temporary) }
         let data = try encoder.encode(value)
-        guard FileManager.default.createFile(atPath: temporary.path, contents: data,
-                                             attributes: [.posixPermissions: 0o600]) else {
-            throw CocoaError(.fileWriteUnknown)
+        try data.write(to: temporary, options: .atomic)
+        let descriptor = open(temporary.path, O_RDWR | O_CLOEXEC | O_NOFOLLOW)
+        guard descriptor >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        defer { close(descriptor) }
+        guard fchmod(descriptor, 0o600) == 0,
+              fcntl(descriptor, F_FULLFSYNC) == 0 || fsync(descriptor) == 0,
+              rename(temporary.path, url.path) == 0 else {
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
         }
-        if rename(temporary.path, url.path) != 0 {
+        let parentDescriptor = open(parent.path, O_RDONLY | O_DIRECTORY | O_CLOEXEC)
+        guard parentDescriptor >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        defer { close(parentDescriptor) }
+        guard fsync(parentDescriptor) == 0 else {
             throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
         }
     }

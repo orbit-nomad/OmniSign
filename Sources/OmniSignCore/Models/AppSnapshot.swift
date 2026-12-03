@@ -36,3 +36,32 @@ public struct SchedulerSnapshot: Sendable, Codable, Hashable {
 }
 
 public typealias AppSnapshot = SchedulerSnapshot
+
+extension SchedulerSnapshot {
+    mutating func pruneJobHistory(limit: Int = 200) {
+        // Keep the scheduler's newest-first placement semantics, including for
+        // equal timestamps and wall-clock changes.
+        let appIDs = Set(apps.lazy.map(\.id))
+        let deviceIDs = Set(devices.lazy.map(\.id))
+        var latest: [UUID: Set<UUID>] = [:]
+        var historicalCount = 0
+        jobs = jobs.compactMap { job in
+            var job = job
+            let isLatest = latest[job.appID, default: []].insert(job.deviceID).inserted
+            switch job.state {
+            case .running, .pending, .blocked, .failed(_, _, .some):
+                if isLatest { return job }
+                job.state = .cancelled
+            default: break
+            }
+            if historicalCount < limit {
+                historicalCount += 1
+                return job
+            }
+            // Exhausted failures and cancellations still govern automatic
+            // enqueueing for a current placement.
+            if case .succeeded = job.state { return nil }
+            return isLatest && appIDs.contains(job.appID) && deviceIDs.contains(job.deviceID) ? job : nil
+        }
+    }
+}

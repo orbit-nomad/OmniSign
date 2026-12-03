@@ -282,6 +282,32 @@ struct SigningPipelineTests {
         }
     }
 
+    @Test("Unclassified provisioning and verification failures retain their stage", arguments: [true, false])
+    func unclassifiedFailuresKeepTheirStage(duringBuild: Bool) async throws {
+        let fixture = try await makePipelineFixture()
+        let base = defaultPipelineHandler(fixture)
+        let inventory = Counter()
+        let message = "Unhandled tool failure"
+        await fixture.script.set { command in
+            if duringBuild && command.toolName == "xcodebuild" && command.arguments.contains("build") {
+                return .failure(message, exitCode: 65)
+            }
+            if !duringBuild && command.toolName == "xcrun" && command.hasArgument("info"),
+               inventory.next() == 2 {
+                return .failure(message, exitCode: 1)
+            }
+            return try await base(command)
+        }
+        do {
+            _ = try await fixture.pipeline.renew(makeJob(fixture.app, fixture.device),
+                                                 app: fixture.app, device: fixture.device) { _, _ in }
+            Issue.record("Expected stage failure")
+        } catch let error as RenewalError {
+            if duringBuild { #expect(error == .provisioningFailed(message + "\n")) }
+            else { #expect(error == .verificationFailed(message)) }
+        }
+    }
+
     @Test("Install timeout maps to deviceUnreachable")
     func installTimeout() async throws {
         let fixture = try await makePipelineFixture()
@@ -304,7 +330,7 @@ struct SigningPipelineTests {
 
     @Test("Task cancellation aborts the pipeline without installing")
     func cancellation() async throws {
-        let fixture = try await makePipelineFixture()
+        let fixture = try await makePipelineFixture(allBundleIDs: [])
         let base = defaultPipelineHandler(fixture)
         let gate = Gate()
         await fixture.script.set { command in
@@ -319,6 +345,7 @@ struct SigningPipelineTests {
             try await fixture.pipeline.renew(job, app: fixture.app, device: fixture.device) { _, _ in }
         }
         await gate.waitUntilEntered()
+        #expect(try await fixture.store.loadQuota().reservations?.count == 1)
         await fixture.pipeline.cancel(jobID: job.id)
         await gate.open()
 
@@ -332,6 +359,7 @@ struct SigningPipelineTests {
         }
         let commands = await fixture.runner.commands
         #expect(!commands.contains { $0.toolName == "xcrun" && $0.hasArgument("install") })
+        #expect(try await fixture.store.loadQuota().reservations?.isEmpty == true)
     }
 
     @Test("A job cannot be started twice while it is running")
@@ -573,6 +601,26 @@ struct SigningPipelineTests {
         }
         let commands = await fixture.runner.commands
         #expect(!commands.contains { $0.toolName == "xcodebuild" && $0.arguments.contains("build") })
+    }
+
+    @Test("An expired cached profile cannot bypass App ID preflight")
+    func expiredCachedProfileDoesNotBypassQuota() async throws {
+        let clock = ImmediateClock()
+        let fixture = try await makePipelineFixture(clock: clock, allBundleIDs: [])
+        await fixture.script.set(defaultPipelineHandler(fixture))
+        let now = await clock.now
+        var app = fixture.app
+        let profile = makeProfile(expirationDate: now.addingTimeInterval(-1),
+                                  appIdentifier: "\(sampleTeamID).\(app.bundleID)")
+        app.profileUUID = profile.uuid
+        try await fixture.store.saveProfile(profile)
+        let renewingApp = app
+        let creations = Dictionary(uniqueKeysWithValues: (0..<10).map { ("com.existing.\($0)", now) })
+        try await fixture.store.saveQuota(.init(appIDCreations: creations))
+        await #expect(throws: RenewalError.quotaExceeded) {
+            try await fixture.pipeline.renew(makeJob(renewingApp, fixture.device),
+                                             app: renewingApp, device: fixture.device) { _, _ in }
+        }
     }
 
     @Test("Three-app limit blocks installing a fourth app on one device")

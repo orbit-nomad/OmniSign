@@ -14,8 +14,11 @@ public struct ProvisioningProfileInfo: Sendable, Codable, Hashable {
     public var entitlements: [String: PlistValue]
     public var getTaskAllow: Bool
 
-    public var remaining: TimeInterval { expirationDate.timeIntervalSinceNow }
-    public var isExpired: Bool { remaining <= 0 }
+    public var remaining: TimeInterval { remaining(at: Date()) }
+    public var isExpired: Bool { isExpired(at: Date()) }
+
+    public func remaining(at date: Date) -> TimeInterval { expirationDate.timeIntervalSince(date) }
+    public func isExpired(at date: Date) -> Bool { remaining(at: date) <= 0 }
 
     public init(name: String,
                 uuid: UUID,

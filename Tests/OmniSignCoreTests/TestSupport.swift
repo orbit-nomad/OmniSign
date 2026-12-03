@@ -353,7 +353,7 @@ func driveResult<T: Sendable>(clock: ManualClock, step: Duration = .seconds(1),
         if await box.isDone { break }
         await Task.yield()
     }
-    _ = try? await task.value
+    await task.value
     guard let result = await box.value else { throw PumpError.timedOut }
     return result
 }
