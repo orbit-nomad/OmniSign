@@ -1,0 +1,192 @@
+import OmniSignCore
+import SwiftUI
+
+struct EdgePillHUDView: View {
+    let store: RootStore
+    let controller: HUDPanelController
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ViewState private var selected: UUID?
+    @ViewState private var hovering: UUID?
+    @ViewState private var hoverTask: Task<Void, Never>?
+    @ViewState private var dragging = false
+
+    var body: some View {
+        CountdownTimeline(store: store, expiration: store.shortest(in: store.placements)?.expiration, seconds: !store.notices.isEmpty) { now in
+            let pillView = pill(now: now)
+            switch controller.displayedEdge {
+            case .left:
+                HStack(spacing: OS.Space.s) { pillView; accessory(now: now) }
+            case .right:
+                HStack(spacing: OS.Space.s) { accessory(now: now); pillView }
+            case .top:
+                VStack(spacing: OS.Space.s) { pillView; accessory(now: now) }
+            }
+        }
+        .onChange(of: store.isDemoMode) { selected = nil; hovering = nil }
+        .onChange(of: selected) { controller.edgeDetailsOpen = selected != nil }
+        .onChange(of: controller.dismissal) { selected = nil }
+        .onDisappear {
+            hoverTask?.cancel()
+            controller.edgeDetailsOpen = false
+        }
+    }
+
+    private func pill(now: Date) -> some View {
+        let top = controller.displayedEdge == .top
+        let layout = top ? AnyLayout(HStackLayout(spacing: OS.Space.s)) : AnyLayout(VStackLayout(spacing: OS.Space.s))
+        let devices = Array(store.devices.prefix(OS.Metric.maxGlyphs))
+        let shape = Capsule()
+        return layout {
+            if devices.isEmpty {
+                Button { store.openWorkbench() } label: {
+                    Image(systemName: "iphone.and.arrow.forward")
+                        .frame(width: OS.Metric.edgeRing, height: OS.Metric.edgeRing)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("打开主控台")
+            } else {
+                ForEach(devices) { device in deviceRing(device, now: now) }
+            }
+        }
+        .padding(top ? .horizontal : .vertical, OS.Space.m)
+        .frame(width: top ? controller.pillLength : OS.Metric.edgeThickness,
+               height: top ? OS.Metric.edgeThickness : controller.pillLength)
+        .foregroundStyle(OS.Color.Text.onHUD)
+        .background { VisualEffectView(material: .hudWindow).clipShape(shape) }
+        .overlay {
+            shape.strokeBorder(OS.Color.Stroke.hudEdge, lineWidth: OS.Color.Stroke.standardWidth)
+                .allowsHitTesting(false)
+        }
+        .overlay {
+            if store.breathingGlowEnabled {
+                BreathingGlow(level: store.health(at: now), active: controller.visible) { color, opacity, blur in
+                    shape.strokeBorder(color.opacity(opacity), lineWidth: OS.Metric.edgeGlow)
+                        .shadow(color: color.opacity(opacity), radius: blur)
+                }
+                .allowsHitTesting(false)
+            }
+        }
+        .overlay(alignment: top ? .trailing : .bottom) {
+            if store.isDemoMode {
+                DemoBadge().padding(OS.Space.xxs)
+                    .allowsHitTesting(false)
+            }
+        }
+        .shadow(color: .black.opacity(OS.Metric.shadowOpacity), radius: OS.Metric.shadowRadius, y: OS.Metric.shadowY)
+        .contentShape(shape)
+        .hudHitArea()
+        .simultaneousGesture(TapGesture(count: 2).onEnded { store.openWorkbench() })
+        .simultaneousGesture(
+            DragGesture(minimumDistance: OS.Metric.dragThreshold, coordinateSpace: .global)
+                .onChanged { value in
+                    dragging = true
+                    selected = nil
+                    hovering = nil
+                    hoverTask?.cancel()
+                    controller.drag(translation: value.translation)
+                }
+                .onEnded { _ in
+                    controller.endDrag(reduceMotion: reduceMotion)
+                    dragging = false
+                })
+        .contextMenu {
+            Button("立即全部续签") { store.renewAll() }.disabled(!store.canRenew)
+            Button("切换到刘海模式") { store.hudMode = .notch }
+            Button("隐藏 HUD") { store.hudMode = .hidden }
+            Button("设置…") { store.openWorkbench(.settings) }
+        }
+    }
+
+    private func deviceRing(_ device: ManagedDevice, now: Date) -> some View {
+        let entries = store.placements(for: device)
+        let level = store.health(at: now, device: device)
+        return Button {
+            guard !dragging else { return }
+            hovering = nil
+            withAnimation(OS.Motion.resolve(OS.Motion.hudExpand, reduceMotion: reduceMotion)) {
+                selected = selected == device.id ? nil : device.id
+            }
+        } label: {
+            CountdownRing(remaining: store.shortest(in: entries)?.remaining(at: now), level: level,
+                          progress: level == .renewing ? entries.compactMap { $0.job?.progress }.first : nil,
+                          symbol: device.platform.symbol, label: device.name, size: OS.Metric.edgeRing,
+                          lineWidth: OS.Metric.edgeRingLine, hud: true, animate: controller.visible, glowEnabled: store.breathingGlowEnabled)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(device.name)
+        .onHover { inside in
+            hoverTask?.cancel()
+            if inside, !dragging {
+                hoverTask = Task {
+                    do { try await Task.sleep(for: OS.Motion.edgeHover) } catch { return }
+                    hovering = device.id
+                }
+            } else if hovering == device.id {
+                hovering = nil
+            }
+        }
+    }
+
+    @ViewBuilder private func accessory(now: Date) -> some View {
+        if !dragging {
+            VStack(alignment: controller.displayedEdge == .right ? .trailing : .leading, spacing: OS.Space.xs) {
+                if let device = store.devices.first(where: { $0.id == selected }) {
+                    details(device, now: now)
+                } else if let device = store.devices.first(where: { $0.id == hovering }) {
+                    let entries = store.placements(for: device)
+                    Text("\(device.marketingName) · \(Formatting.countdown(store.shortest(in: entries)?.remaining(at: now))) · \(entries.count) 个 App")
+                        .font(OS.Font.hudCaption).monospacedDigit().lineLimit(1)
+                        .padding(OS.Space.s)
+                        .background {
+                            VisualEffectView(material: .hudWindow)
+                                .clipShape(RoundedRectangle(cornerRadius: OS.Radius.m))
+                        }
+                        .foregroundStyle(OS.Color.Text.onHUD)
+                        .allowsHitTesting(false)
+                }
+                if !store.notices.isEmpty {
+                    NoticeStack(store: store, notices: store.notices, width: OS.Metric.edgeToast)
+                }
+            }
+        }
+    }
+
+    private func details(_ device: ManagedDevice, now: Date) -> some View {
+        let entries = store.placements(for: device)
+        return VStack(alignment: .leading, spacing: OS.Space.s) {
+            HStack {
+                Label(device.name, systemImage: device.platform.symbol).font(OS.Font.hudTitle)
+                Spacer()
+                Button("关闭", systemImage: "xmark") { selected = nil }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.borderless)
+            }
+            if device.platform == .watch { Text("随 iPhone 伴随部署").font(OS.Font.hudCaption) }
+            if entries.isEmpty { Text("暂无管理中的 App").font(OS.Font.hudBody) }
+            ScrollView {
+                ForEach(entries) { entry in
+                    HStack {
+                        VStack(alignment: .leading, spacing: OS.Space.xxs) {
+                            Text(entry.app.displayName).font(OS.Font.hudTitle)
+                            Text(Formatting.countdown(entry.remaining(at: now))).font(OS.Font.mono)
+                            HealthLabel(level: entry.health(at: now, policy: store.snapshot.policy))
+                        }
+                        Spacer()
+                        if device.platform != .watch {
+                            Button("续签") { store.renew(appID: entry.app.id, deviceID: device.id) }
+                                .disabled(!store.canRenew || entry.job?.isActive == true)
+                        }
+                    }
+                }
+            }
+            .frame(maxHeight: OS.Metric.toastMaxHeight)
+            Button("打开主控台") { store.openWorkbench(.devices, device: device.id) }
+        }
+        .padding(OS.Space.m)
+        .frame(width: OS.Metric.edgeDetail)
+        .foregroundStyle(OS.Color.Text.onHUD)
+        .background { VisualEffectView(material: .popover) }
+        .clipShape(RoundedRectangle(cornerRadius: OS.Radius.l))
+        .hudHitArea()
+    }
+}

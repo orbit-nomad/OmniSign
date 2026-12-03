@@ -1,0 +1,128 @@
+import AppKit
+import OmniSignCore
+import SwiftUI
+
+struct NoticeStack: View {
+    let store: RootStore
+    let notices: [Notice]
+    let width: CGFloat
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        VStack(spacing: OS.Space.xs) {
+            ForEach(Array(notices.prefix(OS.Metric.maxToasts).enumerated()), id: \.element.id) { index, notice in
+                NoticeCard(store: store, notice: notice)
+                    .scaleEffect(index == 0 || reduceMotion ? 1 : 0.96, anchor: .top)
+                    .opacity(index == 0 ? 1 : 0.7)
+                    .transition(.asymmetric(
+                        insertion: .opacity.animation(OS.Motion.resolve(OS.Motion.toastIn, reduceMotion: reduceMotion)),
+                        removal: .opacity.animation(OS.Motion.toastOut)))
+            }
+            if notices.count > OS.Metric.maxToasts {
+                Button("还有 \(notices.count - OS.Metric.maxToasts) 条提醒") { store.openWorkbench(.overview) }
+                    .buttonStyle(.bordered)
+                    .hudHitArea()
+                    .font(OS.Font.hudCaption)
+            }
+        }
+        .frame(width: width)
+        .animation(OS.Motion.resolve(OS.Motion.toastIn, reduceMotion: reduceMotion), value: notices.map(\.id))
+    }
+}
+
+struct NoticeCard: View {
+    let store: RootStore
+    let notice: Notice
+
+    var body: some View {
+        let style = presentation
+        let shape = RoundedRectangle(cornerRadius: OS.Radius.l)
+        VStack(alignment: .leading, spacing: OS.Space.xs) {
+            HStack(alignment: .top, spacing: OS.Space.s) {
+                Image(systemName: style.symbol).foregroundStyle(style.color)
+                    .font(.system(size: OS.Metric.icon))
+                VStack(alignment: .leading, spacing: OS.Space.xxs) {
+                    Text(notice.title).font(OS.Font.hudTitle).lineLimit(1)
+                    if let body = notice.body {
+                        Text(body).font(OS.Font.hudBody)
+                            .foregroundStyle(OS.Color.Text.onHUDSecondary)
+                            .lineLimit(2)
+                    }
+                }
+                Spacer(minLength: 0)
+                Button("关闭", systemImage: "xmark") { store.dismiss(notice) }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.borderless)
+                    .help("关闭提醒")
+            }
+            let actions = Array(notice.actions.filter { $0 != .dismiss }.prefix(2))
+            if !actions.isEmpty {
+                HStack {
+                    Spacer()
+                    ForEach(actions, id: \.self) { action in
+                        Button(action.title) { store.perform(action, from: notice) }
+                            .disabled(store.isDemoMode && action.requiresLive)
+                            .help(store.isDemoMode && action.requiresLive ? "演示模式不可用" : action.title)
+                    }
+                }
+                .controlSize(.small)
+            }
+        }
+        .padding(OS.Space.m)
+        .frame(minHeight: OS.Metric.toastHeight, alignment: .leading)
+        .foregroundStyle(OS.Color.Text.onHUD)
+        .background {
+            VisualEffectView(material: .hudWindow).overlay(OS.Color.Surface.hudExpanded)
+        }
+        .overlay(alignment: .leading) {
+            Rectangle().fill(style.color).frame(width: OS.Metric.toastStripe)
+        }
+        .clipShape(shape)
+        .overlay { shape.strokeBorder(OS.Color.Stroke.hudEdge, lineWidth: OS.Color.Stroke.standardWidth) }
+        .hudHitArea()
+        .gesture(DragGesture(minimumDistance: OS.Space.m).onEnded { value in
+            if value.predictedEndTranslation.height < -OS.Space.section { store.dismiss(notice) }
+        })
+        .task(id: notice.id) {
+            if notice.kind == .error || notice.kind == .action {
+                NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested,
+                                     userInfo: [.announcement: notice.title,
+                                                .priority: NSAccessibilityPriorityLevel.high.rawValue])
+            }
+            let duration: Duration
+            switch notice.kind {
+            case .info, .success: duration = .seconds(4)
+            case .warning: duration = .seconds(8)
+            case .error, .action: return
+            }
+            do { try await Task.sleep(for: duration) } catch { return }
+            store.dismiss(notice)
+        }
+    }
+
+    private var presentation: HealthPresentation {
+        switch notice.kind {
+        case .info: HealthPresentation(.unknown)
+        case .success: HealthPresentation(.healthy)
+        case .warning: HealthPresentation(.warning)
+        case .error: HealthPresentation(.failed)
+        case .action: HealthPresentation(.urgent)
+        }
+    }
+}
+
+extension Notice.Action {
+    var title: String {
+        switch self {
+        case .renewAll: "全部续签"
+        case .renewApp: "立即续签"
+        case .openWorkbench: "查看详情"
+        case .openXcode: "打开 Xcode"
+        case .openDeveloperSettings: "查看步骤"
+        case .retryJob: "重试"
+        case .dismiss: "关闭"
+        }
+    }
+
+    var requiresLive: Bool { self == .openXcode || self == .openDeveloperSettings }
+}

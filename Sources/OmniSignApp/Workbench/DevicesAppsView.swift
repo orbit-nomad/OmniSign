@@ -1,0 +1,311 @@
+import AppKit
+import OmniSignCore
+import SwiftUI
+import UniformTypeIdentifiers
+
+struct DevicesAppsView: View {
+    let store: RootStore
+    let search: String
+    @ViewState private var platform: ManagedDevice.Platform?
+    @ViewState private var inspectorAppID: UUID?
+    @ViewState private var addApp = false
+
+    private var visibleDevices: [ManagedDevice] {
+        store.devices.filter { device in
+            (platform == nil || device.platform == platform) && matches(device)
+        }
+    }
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            VStack(alignment: .leading, spacing: OS.Space.l) {
+                HStack {
+                    Picker("平台", selection: $platform) {
+                        Text("全部").tag(nil as ManagedDevice.Platform?)
+                        ForEach(ManagedDevice.Platform.allCases, id: \.self) {
+                            Text($0.title).tag(Optional($0))
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    Spacer()
+                    Button("添加 App…", systemImage: "plus") { addApp = true }
+                        .disabled(!store.canRenew)
+                }
+                CountdownTimeline(store: store, expiration: store.shortest(in: store.placements)?.expiration) { now in
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: OS.Metric.deviceCardMin,
+                                                          maximum: OS.Metric.deviceCardMax), spacing: OS.Space.l)],
+                              alignment: .leading, spacing: OS.Space.l) {
+                        ForEach(visibleDevices) { device in
+                            card(device, now: now).id(device.id)
+                        }
+                    }
+                    if visibleDevices.isEmpty {
+                        ContentUnavailableView("暂无匹配设备", systemImage: "iphone",
+                                               description: Text("检查无线配对，或调整当前筛选。"))
+                    }
+                    let unassigned = store.snapshot.apps.filter { app in
+                        !store.devices.contains { $0.platform == app.platform } &&
+                            (platform == nil || app.platform == platform) && matches(app)
+                    }
+                    if !unassigned.isEmpty {
+                        Text("等待设备").font(OS.Font.title)
+                        ForEach(unassigned) { app in
+                            WorkbenchCard {
+                                Button(app.displayName) { inspectorAppID = app.id }
+                                    .buttonStyle(.link)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                        }
+                    }
+                }
+            }
+            .onChange(of: store.selectedDeviceID, initial: true) { _, deviceID in
+                guard let deviceID else { return }
+                platform = nil
+                Task { @MainActor in
+                    await Task.yield()
+                    proxy.scrollTo(deviceID, anchor: .top)
+                }
+            }
+        }
+        .sheet(isPresented: $addApp) {
+            AddAppView(store: store)
+        }
+        .inspector(isPresented: Binding(get: { inspectorAppID != nil }, set: { if !$0 { inspectorAppID = nil } })) {
+            if let app = store.snapshot.apps.first(where: { $0.id == inspectorAppID }) {
+                ProfileInspector(store: store, app: app)
+                    .id(app.id)
+                    .inspectorColumnWidth(OS.Metric.inspectorWidth)
+            }
+        }
+    }
+
+    private func matches(_ app: SignedApp) -> Bool {
+        search.isEmpty || app.displayName.localizedCaseInsensitiveContains(search)
+            || app.bundleID.localizedCaseInsensitiveContains(search)
+    }
+
+    private func matches(_ device: ManagedDevice) -> Bool {
+        search.isEmpty || device.name.localizedCaseInsensitiveContains(search)
+            || device.marketingName.localizedCaseInsensitiveContains(search)
+            || store.placements(for: device).contains { matches($0.app) }
+    }
+
+    private func card(_ device: ManagedDevice, now: Date) -> some View {
+        let entries = store.placements(for: device)
+        let account = store.account(at: now)
+        let count = account.activeAppsPerDevice[device.id] ?? entries.filter { $0.expiration != nil }.count
+        let online = device.transport != .unknown || (device.platform == .watch && device.companionDeviceID != nil)
+        return WorkbenchCard {
+            VStack(alignment: .leading, spacing: OS.Space.m) {
+                HStack(alignment: .top, spacing: OS.Space.s) {
+                    Image(systemName: device.platform.symbol)
+                        .font(.system(size: OS.Metric.deviceIcon))
+                        .foregroundStyle(device.platform.accent)
+                    VStack(alignment: .leading, spacing: OS.Space.xxs) {
+                        Text(device.marketingName.isEmpty ? device.name : device.marketingName)
+                            .font(OS.Font.headline)
+                        Text(device.name).foregroundStyle(.secondary).font(OS.Font.caption)
+                    }
+                    Spacer(minLength: 0)
+                    VStack(alignment: .trailing, spacing: OS.Space.xxs) {
+                        Label(online ? (device.transport.isWireless ? "无线" : (device.platform == .watch ? "随附" : "有线")) : "离线",
+                              systemImage: online ? (device.transport.isWireless ? "wifi" : "link") : "wifi.slash")
+                        Text(device.osVersion).foregroundStyle(.secondary)
+                    }
+                    .font(OS.Font.caption).monospacedDigit()
+                }
+                if device.platform == .watch {
+                    HStack {
+                        Text("随 iPhone 伴随部署").foregroundStyle(.secondary)
+                        Spacer()
+                        if let companion = device.companionDeviceID {
+                            Button("跳到 iPhone") { store.selectedDeviceID = companion }.buttonStyle(.link)
+                        }
+                    }
+                    .font(OS.Font.caption)
+                } else {
+                    Text("\(count) / \(account.maxActiveAppsPerDevice) 个活动 App")
+                        .font(OS.Font.mono)
+                        .foregroundStyle(count >= account.maxActiveAppsPerDevice ? OS.Color.Status.warningContrast : .secondary)
+                }
+                Divider()
+                if entries.isEmpty {
+                    Text("暂无配对 App").foregroundStyle(.secondary).font(OS.Font.caption)
+                }
+                ForEach(entries.filter { matches($0.app) || device.name.localizedCaseInsensitiveContains(search) ||
+                    device.marketingName.localizedCaseInsensitiveContains(search) }) { entry in
+                    appRow(entry, device: device, now: now)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func appRow(_ entry: AppPlacement, device: ManagedDevice, now: Date) -> some View {
+        let app = entry.app
+        let level = entry.health(at: now, policy: store.snapshot.policy)
+        return HStack(spacing: OS.Space.s) {
+            Button {
+                inspectorAppID = app.id
+            } label: {
+                HStack(spacing: OS.Space.s) {
+                    CountdownRing(remaining: entry.remaining(at: now), level: level,
+                                  progress: entry.job?.progress, label: app.displayName,
+                                  size: OS.Metric.appRing, lineWidth: OS.Metric.appRingLine)
+                    VStack(alignment: .leading, spacing: OS.Space.xxs) {
+                        Text(app.displayName).font(OS.Font.headline).lineLimit(1)
+                        Text(app.bundleID).font(OS.Font.mono).foregroundStyle(.secondary).truncationMode(.middle)
+                            .lineLimit(1)
+                        Text(app.isWatchCompanion ? "随 iPhone 部署" : Formatting.countdown(entry.remaining(at: now)))
+                            .font(OS.Font.caption).monospacedDigit().foregroundStyle(HealthPresentation(level).contrastColor)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            if device.platform != .watch {
+                if let job = entry.job, job.isActive {
+                    Button("取消") { store.cancel(job.id) }.disabled(!store.canRenew)
+                } else {
+                    Button("立即续签") { store.renew(appID: app.id, deviceID: device.id) }
+                        .disabled(!store.canRenew || !device.isPaired)
+                }
+            }
+            Menu("App 操作", systemImage: "ellipsis.circle") {
+                Button("查看描述文件") { inspectorAppID = app.id }
+                Button("在 Finder 中显示项目") {
+                    NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: app.projectPath)])
+                }
+                .disabled(store.isDemoMode || app.projectPath.isEmpty)
+                Button("从管理中移除", role: .destructive) { store.removeApp(app) }
+                    .disabled(!store.canRenew || entry.job?.isActive == true)
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .labelStyle(.iconOnly)
+            .fixedSize()
+        }
+        .controlSize(.small)
+    }
+}
+
+private struct ProfileInspector: View {
+    let store: RootStore
+    let app: SignedApp
+    @ViewState private var profile: ProvisioningProfileInfo?
+    @ViewState private var profileError: String?
+    @ViewState private var draft: SignedApp
+
+    init(store: RootStore, app: SignedApp) {
+        self.store = store
+        self.app = app
+        _draft = State(initialValue: app)
+    }
+
+    var body: some View {
+        Form {
+            Section("描述文件") {
+                LabeledContent("名称", value: profile?.name ?? "—")
+                LabeledContent("UUID", value: app.profileUUID?.uuidString ?? "—")
+                LabeledContent("Team ID", value: profile?.teamID ?? app.teamID ?? "—")
+                if let profile {
+                    LabeledContent("创建时间", value: profile.creationDate.formatted())
+                    LabeledContent("到期时间", value: profile.expirationDate.formatted())
+                    LabeledContent("注册设备", value: profile.provisionedDeviceUDIDs.count.formatted())
+                    DisclosureGroup("Entitlements") {
+                        ForEach(profile.entitlements.keys.sorted(), id: \.self) { key in
+                            Text("\(key) · \(String(describing: profile.entitlements[key] ?? .unknown))")
+                                .font(OS.Font.mono).textSelection(.enabled)
+                        }
+                    }
+                } else if let profileError {
+                    Text(profileError).foregroundStyle(.secondary)
+                } else {
+                    Text("暂无本地描述文件详情").foregroundStyle(.secondary)
+                }
+            }
+            Section("构建设置") {
+                TextField("项目路径", text: $draft.projectPath)
+                TextField("Scheme", text: $draft.scheme)
+                TextField("配置", text: $draft.configuration)
+                Button("保存") {
+                    var updated = app
+                    updated.projectPath = draft.projectPath
+                    updated.scheme = draft.scheme
+                    updated.configuration = draft.configuration
+                    store.saveApp(updated)
+                }
+                .disabled(!store.canRenew || draft.scheme.isEmpty || draft.projectPath.isEmpty)
+            }
+            Section("最近续签") {
+                ForEach(store.jobs.filter { $0.appID == app.id }.prefix(OS.Metric.urgentRows)) { job in
+                    RenewalJobRow(store: store, job: job, now: store.now)
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .task(id: app.profileUUID) {
+            profile = nil
+            profileError = nil
+            if let id = app.profileUUID {
+                do {
+                    let result = try await store.profile(for: id)
+                    if !Task.isCancelled { profile = result }
+                } catch {
+                    if !Task.isCancelled { profileError = error.localizedDescription }
+                }
+            }
+        }
+    }
+}
+
+private struct AddAppView: View {
+    let store: RootStore
+    @Environment(\.dismiss) private var dismiss
+    @ViewState private var projectPath = ""
+    @ViewState private var name = ""
+    @ViewState private var bundle = ""
+    @ViewState private var scheme = ""
+    @ViewState private var platform = ManagedDevice.Platform.iPhone
+
+    var body: some View {
+        Form {
+            TextField("App 名称", text: $name)
+            TextField("Bundle ID", text: $bundle)
+            TextField("Scheme", text: $scheme)
+            Picker("设备平台", selection: $platform) {
+                Text("iPhone").tag(ManagedDevice.Platform.iPhone)
+                Text("iPad").tag(ManagedDevice.Platform.iPad)
+            }
+            LabeledContent("Xcode 项目") {
+                Button(projectPath.isEmpty ? "选择项目…" : URL(fileURLWithPath: projectPath).lastPathComponent) {
+                    let panel = NSOpenPanel()
+                    panel.allowedContentTypes = ["xcodeproj", "xcworkspace"].compactMap { UTType(filenameExtension: $0) }
+                    panel.treatsFilePackagesAsDirectories = false
+                    if panel.runModal() == .OK, let url = panel.url {
+                        projectPath = url.path
+                        if name.isEmpty { name = url.deletingPathExtension().lastPathComponent }
+                    }
+                }
+            }
+            HStack {
+                Spacer()
+                Button("取消", role: .cancel) { dismiss() }
+                Button("添加") {
+                    store.saveApp(SignedApp(bundleID: bundle, displayName: name, projectPath: projectPath,
+                                           scheme: scheme, platform: platform))
+                    dismiss()
+                }
+                .keyboardShortcut(.defaultAction)
+                .disabled([name, bundle, scheme, projectPath].contains { $0.trimmingCharacters(in: .whitespaces).isEmpty })
+            }
+        }
+        .formStyle(.grouped)
+        .padding(OS.Space.l)
+        .frame(width: OS.Metric.onboardingWidth)
+    }
+}

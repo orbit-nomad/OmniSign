@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>AppIDName</key>
+    <string>XC com orbitnomad HabitLoop</string>
+    <key>ApplicationIdentifierPrefix</key>
+    <array>
+        <string>AB12CD34EF</string>
+    </array>
+    <key>CreationDate</key>
+    <date>2026-12-01T08:00:00Z</date>
+    <key>Platform</key>
+    <array>
+        <string>iOS</string>
+    </array>
+    <key>IsXcodeManaged</key>
+    <true/>
+    <key>Entitlements</key>
+    <dict>
+        <key>application-identifier</key>
+        <string>AB12CD34EF.com.orbitnomad.HabitLoop</string>
+        <key>com.apple.developer.team-identifier</key>
+        <string>AB12CD34EF</string>
+        <key>get-task-allow</key>
+        <true/>
+        <key>keychain-access-groups</key>
+        <array>
+            <string>AB12CD34EF.*</string>
+        </array>
+    </dict>
+    <key>ExpirationDate</key>
+    <date>2026-12-08T08:00:00Z</date>
+    <key>Name</key>
+    <string>iOS Team Provisioning Profile: com.orbitnomad.HabitLoop</string>
+    <key>ProvisionedDevices</key>
+    <array>
+        <string>00008140-001A2B3C4D5E6F01</string>
+        <string>00008132-009F8E7D6C5B4A02</string>
+    </array>
+    <key>TeamIdentifier</key>
+    <array>
+        <string>AB12CD34EF</string>
+    </array>
+    <key>TeamName</key>
+    <string>Orbit Nomad (Personal Team)</string>
+    <key>TimeToLive</key>
+    <integer>7</integer>
+    <key>UUID</key>
+    <string>9F8E7D6C-5B4A-4321-8765-FEDCBA098765</string>
+    <key>Version</key>
+    <integer>1</integer>
+</dict>
+</plist>

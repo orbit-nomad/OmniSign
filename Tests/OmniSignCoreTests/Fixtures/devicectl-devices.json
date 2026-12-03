@@ -1,0 +1,80 @@
+{
+  "info": {
+    "arguments": [
+      "devicectl",
+      "list",
+      "devices",
+      "--json-output",
+      "-"
+    ],
+    "outcome": "success",
+    "version": "397.28"
+  },
+  "result": {
+    "devices": [
+      {
+        "identifier": "D1111111-2222-3333-4444-555555555501",
+        "hardwareProperties": {
+          "udid": "00008140-001A2B3C4D5E6F01",
+          "platform": "iOS",
+          "deviceType": "iPhone",
+          "marketingName": "iPhone 16 Pro",
+          "productType": "iPhone17,1"
+        },
+        "deviceProperties": {
+          "name": "Xiaohu 的 iPhone 16 Pro",
+          "osVersionNumber": "18.3",
+          "osBuildUpdate": "22D63",
+          "developerModeStatus": "enabled"
+        },
+        "connectionProperties": {
+          "pairingState": "paired",
+          "transportType": "localNetwork",
+          "tunnelState": "connected"
+        }
+      },
+      {
+        "identifier": "D1111111-2222-3333-4444-555555555502",
+        "hardwareProperties": {
+          "udid": "00008132-009F8E7D6C5B4A02",
+          "platform": "iOS",
+          "deviceType": "iPad",
+          "marketingName": "iPad Pro 13-inch (M4)",
+          "productType": "iPad16,5"
+        },
+        "deviceProperties": {
+          "name": "iPad Pro M4",
+          "osVersionNumber": "18.3",
+          "osBuildUpdate": "22D63",
+          "developerModeStatus": "enabled"
+        },
+        "connectionProperties": {
+          "pairingState": "paired",
+          "transportType": "localNetwork",
+          "tunnelState": "connected"
+        }
+      },
+      {
+        "identifier": "D1111111-2222-3333-4444-555555555503",
+        "hardwareProperties": {
+          "udid": "00008310-00AA11BB22CC3303",
+          "platform": "watchOS",
+          "deviceType": "appleWatch",
+          "marketingName": "Apple Watch Ultra 2",
+          "productType": "Watch7,5"
+        },
+        "deviceProperties": {
+          "name": "Apple Watch Ultra 2",
+          "osVersionNumber": "11.3",
+          "osBuildUpdate": "22S555",
+          "developerModeStatus": "enabled"
+        },
+        "connectionProperties": {
+          "pairingState": "paired",
+          "transportType": "localNetwork",
+          "tunnelState": "disconnected"
+        }
+      }
+    ]
+  }
+}

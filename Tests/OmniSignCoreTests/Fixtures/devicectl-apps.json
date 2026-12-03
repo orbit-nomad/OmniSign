@@ -1,0 +1,28 @@
+{
+  "info": {
+    "outcome": "success",
+    "version": "397.28"
+  },
+  "result": {
+    "apps": [
+      {
+        "bundleIdentifier": "com.orbitnomad.HabitLoop",
+        "name": "HabitLoop",
+        "version": "2.4.0",
+        "bundleVersion": "142",
+        "appClip": false,
+        "builtByDeveloper": true,
+        "removable": true
+      },
+      {
+        "bundleIdentifier": "com.orbitnomad.PulseRead",
+        "name": "PulseRead",
+        "version": "1.2.1",
+        "bundleVersion": "38",
+        "appClip": false,
+        "builtByDeveloper": true,
+        "removable": true
+      }
+    ]
+  }
+}
