@@ -112,17 +112,25 @@ struct EdgePillHUDView: View {
                           symbol: device.platform.symbol, label: device.name, size: OS.Metric.edgeRing,
                           lineWidth: OS.Metric.edgeRingLine, hud: true, animate: controller.visible, glowEnabled: store.breathingGlowEnabled)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(TactileButtonStyle(scale: 0.94))
         .accessibilityLabel(device.name)
         .onHover { inside in
             hoverTask?.cancel()
             if inside, !dragging {
-                hoverTask = Task {
-                    do { try await Task.sleep(for: OS.Motion.edgeHover) } catch { return }
+                // Skip delay on subsequent hovers while a device tooltip is already visible.
+                if hovering != nil {
                     hovering = device.id
+                } else {
+                    hoverTask = Task {
+                        do { try await Task.sleep(for: OS.Motion.edgeHover) } catch { return }
+                        hovering = device.id
+                    }
                 }
             } else if hovering == device.id {
-                hovering = nil
+                hoverTask = Task {
+                    do { try await Task.sleep(for: .milliseconds(120)) } catch { return }
+                    if hovering == device.id { hovering = nil }
+                }
             }
         }
     }

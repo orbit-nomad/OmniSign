@@ -97,7 +97,7 @@ struct DevicesAppsView: View {
         let account = store.account(at: now)
         let count = account.activeAppsPerDevice[device.id] ?? entries.filter { $0.expiration != nil }.count
         let online = device.transport != .unknown || (device.platform == .watch && device.companionDeviceID != nil)
-        return WorkbenchCard {
+        return WorkbenchCard(interactive: true) {
             VStack(alignment: .leading, spacing: OS.Space.m) {
                 HStack(alignment: .top, spacing: OS.Space.s) {
                     Image(systemName: device.platform.symbol)
@@ -140,6 +140,7 @@ struct DevicesAppsView: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            .opacity(online ? 1 : 0.72)
         }
     }
 
@@ -166,7 +167,7 @@ struct DevicesAppsView: View {
                 }
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(TactileButtonStyle(scale: 0.985))
             if device.platform != .watch {
                 if let job = entry.job, job.isActive {
                     Button("取消") { store.cancel(job.id) }.disabled(!store.canRenew)

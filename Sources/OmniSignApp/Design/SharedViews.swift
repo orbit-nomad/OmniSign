@@ -78,14 +78,69 @@ struct HealthLabel: View {
     }
 }
 
+struct TactileButtonStyle: ButtonStyle {
+    var scale: CGFloat = OS.Motion.pressScale
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed && !reduceMotion ? scale : 1)
+            .opacity(configuration.isPressed ? 0.86 : 1)
+            .animation(reduceMotion ? nil : OS.Motion.press, value: configuration.isPressed)
+    }
+}
+
+struct QuotaGaugeRing: View {
+    let used: Int
+    let limit: Int
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var ratio: Double {
+        Double(max(0, min(limit, used))) / Double(max(1, limit))
+    }
+
+    private var tint: Color {
+        if ratio >= 0.9 { return OS.Color.Status.urgent }
+        if ratio >= 0.7 { return OS.Color.Status.warning }
+        return OS.Color.Status.healthy
+    }
+
+    var body: some View {
+        ZStack {
+            Circle()
+                .trim(from: 0, to: 0.75)
+                .stroke(OS.Color.Surface.inset, style: StrokeStyle(lineWidth: OS.Metric.appRingLine, lineCap: .round))
+                .rotationEffect(.degrees(135))
+            Circle()
+                .trim(from: 0, to: 0.75 * ratio)
+                .stroke(tint, style: StrokeStyle(lineWidth: OS.Metric.appRingLine, lineCap: .round))
+                .rotationEffect(.degrees(135))
+                .animation(reduceMotion ? nil : OS.Motion.ring, value: ratio)
+            Text("\(used)/\(limit)")
+                .font(OS.Font.mono)
+                .foregroundStyle(tint)
+                .contentTransition(reduceMotion ? .identity : .numericText())
+        }
+        .frame(width: OS.Metric.ring, height: OS.Metric.ring)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("7 天 App ID 配额")
+        .accessibilityValue("\(used) / \(limit)")
+    }
+}
+
 struct WorkbenchCard<Content: View>: View {
+    var interactive = false
+    var accentGlow: Color? = nil
     @ViewBuilder let content: Content
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.colorScheme) private var colorScheme
+    @ViewState private var hovered = false
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: OS.Radius.l)
+        let elevated = interactive && hovered
         content
             .padding(OS.Space.l)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -94,15 +149,35 @@ struct WorkbenchCard<Content: View>: View {
                     shape.fill(Color(nsColor: .windowBackgroundColor))
                 } else {
                     shape.fill(.ultraThinMaterial)
-                    shape.fill(OS.Color.Surface.card)
+                    shape.fill(elevated ? OS.Color.Surface.cardHover : OS.Color.Surface.card)
                 }
             }
             .overlay {
-                shape.strokeBorder(contrast == .increased ? OS.Color.Stroke.highContrast : OS.Color.Stroke.hairline,
-                                   lineWidth: contrast == .increased ? 1 : OS.Color.Stroke.standardWidth)
+                if let accentGlow {
+                    shape.strokeBorder(accentGlow.opacity(0.45), lineWidth: 1)
+                        .shadow(color: accentGlow.opacity(0.28), radius: OS.Space.s)
+                        .allowsHitTesting(false)
+                } else {
+                    shape.strokeBorder(
+                        LinearGradient(
+                            colors: [
+                                contrast == .increased ? OS.Color.Stroke.highContrast : OS.Color.Stroke.glassHighlight,
+                                contrast == .increased ? OS.Color.Stroke.highContrast : OS.Color.Stroke.hairline,
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        ),
+                        lineWidth: contrast == .increased ? 1 : OS.Color.Stroke.standardWidth
+                    )
                     .allowsHitTesting(false)
+                }
             }
-            .shadow(color: colorScheme == .light ? .black.opacity(0.06) : .clear,
-                    radius: OS.Space.s, y: OS.Space.xxs)
+            .shadow(color: colorScheme == .light ? .black.opacity(elevated ? 0.10 : 0.06) : .clear,
+                    radius: elevated ? OS.Space.m : OS.Space.s,
+                    y: elevated ? OS.Space.xs : OS.Space.xxs)
+            .animation(reduceMotion ? nil : OS.Motion.hoverFade, value: hovered)
+            .onHover { inside in
+                if interactive { hovered = inside }
+            }
     }
 }

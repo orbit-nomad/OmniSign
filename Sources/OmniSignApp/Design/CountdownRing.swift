@@ -55,6 +55,7 @@ struct CountdownRing: View {
             } else {
                 Text(progress.map(Formatting.percent) ?? Formatting.countdown(remaining, compact: true))
                     .font(OS.Font.ringValue)
+                    .contentTransition(reduceMotion ? .identity : .numericText(countsDown: progress == nil))
                     .lineLimit(1)
                     .minimumScaleFactor(0.5)
                     .padding(.horizontal, lineWidth + OS.Space.xxs)

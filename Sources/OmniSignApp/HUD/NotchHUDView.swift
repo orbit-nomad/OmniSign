@@ -111,6 +111,7 @@ struct NotchHUDView: View {
                  ? Formatting.percent(store.running.first?.progress ?? 0)
                  : Formatting.countdown(shortest, compact: true))
                 .font(OS.Font.hudCountdown)
+                .contentTransition(reduceMotion ? .identity : .numericText(countsDown: level != .renewing))
                 .lineLimit(1)
                 .minimumScaleFactor(0.65)
             Spacer(minLength: notch.physical ? notch.width : 0)
@@ -142,7 +143,9 @@ struct NotchHUDView: View {
                 VStack(alignment: .leading, spacing: OS.Space.xxs) {
                     Text(shortest.map { "最短剩余  \(Formatting.countdown($0.remaining(at: now)))" }
                          ?? HealthPresentation(level).label)
-                        .font(OS.Font.hudTitle).monospacedDigit().lineLimit(1)
+                        .font(OS.Font.hudTitle).monospacedDigit()
+                        .contentTransition(reduceMotion ? .identity : .numericText(countsDown: true))
+                        .lineLimit(1)
                     if let shortest {
                         Text([shortest.app.displayName, shortest.device?.name].compactMap { $0 }.joined(separator: " · "))
                             .lineLimit(1)
@@ -202,29 +205,14 @@ struct NotchHUDView: View {
         let duration = store.shortest(in: placements)?.remaining(at: now)
         let account = store.account(at: now)
         let count = account.activeAppsPerDevice[device.id] ?? placements.count
-        return Button {
+        return HUDDeviceChip(
+            device: device,
+            subtitle: device.platform == .watch ? "随 iPhone"
+                : "\(device.transport == .unknown ? "离线" : Formatting.countdown(duration, compact: true)) · \(count)/\(account.maxActiveAppsPerDevice)",
+            statusColor: HealthPresentation(store.health(at: now, device: device)).color
+        ) {
             store.openWorkbench(.devices, device: device.id)
-        } label: {
-            VStack(alignment: .leading, spacing: OS.Space.xxs) {
-                HStack(spacing: OS.Space.xs) {
-                    Circle().fill(device.platform.accent)
-                        .frame(width: OS.Metric.platformDot, height: OS.Metric.platformDot)
-                    Text(device.platform.title).lineLimit(1)
-                }
-                Text(device.platform == .watch ? "随 iPhone"
-                     : "\(device.transport == .unknown ? "离线" : Formatting.countdown(duration, compact: true)) · \(count)/\(account.maxActiveAppsPerDevice)")
-                    .foregroundStyle(HealthPresentation(store.health(at: now, device: device)).color)
-                    .lineLimit(1)
-            }
-            .font(OS.Font.hudCaption).monospacedDigit()
-            .padding(.horizontal, OS.Space.s)
-            .frame(maxWidth: .infinity, minHeight: OS.Metric.chipHeight, alignment: .leading)
-            .background(OS.Color.Surface.chip, in: RoundedRectangle(cornerRadius:
-                OS.Radius.concentric(outer: OS.Radius.xl, padding: OS.Space.m)))
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .help(device.name)
     }
 
     private func scheduleHover(_ inside: Bool) {
@@ -302,5 +290,46 @@ private struct HUDOutline: Shape {
 
     func strokeBorderIfPossible(_ color: Color) -> some View {
         stroke(color, lineWidth: OS.Color.Stroke.standardWidth)
+    }
+}
+
+private struct HUDDeviceChip: View {
+    let device: ManagedDevice
+    let subtitle: String
+    let statusColor: Color
+    let action: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ViewState private var hovered = false
+
+    var body: some View {
+        let radius = OS.Radius.concentric(outer: OS.Radius.xl, padding: OS.Space.m)
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: OS.Space.xxs) {
+                HStack(spacing: OS.Space.xs) {
+                    Circle().fill(device.platform.accent)
+                        .frame(width: OS.Metric.platformDot, height: OS.Metric.platformDot)
+                    Text(device.platform.title).lineLimit(1)
+                }
+                Text(subtitle)
+                    .foregroundStyle(statusColor)
+                    .lineLimit(1)
+            }
+            .font(OS.Font.hudCaption).monospacedDigit()
+            .padding(.horizontal, OS.Space.s)
+            .frame(maxWidth: .infinity, minHeight: OS.Metric.chipHeight, alignment: .leading)
+            .background(hovered ? OS.Color.Surface.chipHover : OS.Color.Surface.chip,
+                        in: RoundedRectangle(cornerRadius: radius))
+            .overlay {
+                RoundedRectangle(cornerRadius: radius)
+                    .strokeBorder(hovered ? OS.Color.Stroke.hudEdge.opacity(2) : .clear,
+                                  lineWidth: OS.Color.Stroke.standardWidth)
+                    .allowsHitTesting(false)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(TactileButtonStyle())
+        .animation(reduceMotion ? nil : OS.Motion.hoverFade, value: hovered)
+        .onHover { hovered = $0 }
+        .help(device.name)
     }
 }

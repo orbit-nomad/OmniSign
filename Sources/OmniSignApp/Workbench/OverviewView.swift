@@ -106,10 +106,11 @@ struct OverviewView: View {
     }
 
     private func tile(_ title: String, value: String, detail: String, color: Color = .primary) -> some View {
-        WorkbenchCard {
+        WorkbenchCard(interactive: true) {
             VStack(alignment: .leading, spacing: OS.Space.xs) {
                 Text(title).font(OS.Font.headline).foregroundStyle(.secondary)
                 Text(value).font(OS.Font.ringValueLarge).foregroundStyle(color)
+                    .contentTransition(.numericText())
                     .lineLimit(1).minimumScaleFactor(0.5)
                 Text(detail).font(OS.Font.caption).foregroundStyle(.secondary).lineLimit(1)
             }
@@ -119,16 +120,18 @@ struct OverviewView: View {
 
     private func quotaTile(now: Date) -> some View {
         let quota = store.account(at: now)
-        return WorkbenchCard {
-            VStack(alignment: .leading, spacing: OS.Space.xs) {
-                Text("7 天 App ID").font(OS.Font.headline).foregroundStyle(.secondary)
-                Text("\(quota.appIDsUsedInLast7Days) / \(quota.maxAppIDsPer7Days)")
-                    .font(OS.Font.ringValueLarge)
-                    .lineLimit(1).minimumScaleFactor(0.5)
-                ProgressView(value: Double(max(0, min(quota.maxAppIDsPer7Days, quota.appIDsUsedInLast7Days))),
-                             total: Double(max(1, quota.maxAppIDsPer7Days)))
-                    .controlSize(.small).tint(OS.Color.Status.warning)
-                    .accessibilityLabel("7 天 App ID 配额")
+        return WorkbenchCard(interactive: true) {
+            HStack(alignment: .center, spacing: OS.Space.m) {
+                VStack(alignment: .leading, spacing: OS.Space.xs) {
+                    Text("7 天 App ID").font(OS.Font.headline).foregroundStyle(.secondary)
+                    Text("\(quota.appIDsUsedInLast7Days) / \(quota.maxAppIDsPer7Days)")
+                        .font(OS.Font.ringValueLarge)
+                        .contentTransition(.numericText())
+                        .lineLimit(1).minimumScaleFactor(0.5)
+                    Text("免费团队 7 天滑窗额度").font(OS.Font.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
+                Spacer(minLength: 0)
+                QuotaGaugeRing(used: quota.appIDsUsedInLast7Days, limit: quota.maxAppIDsPer7Days)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -147,7 +150,8 @@ private struct ArchitectureFlow: View {
                 Text(store.snapshot.account.teamName ?? "Apple 开发账号").foregroundStyle(.secondary)
             }
             connection(active: false)
-            node("统一自动续签服务", symbol: "arrow.triangle.2.circlepath") {
+            node("统一自动续签服务", symbol: "arrow.triangle.2.circlepath",
+                 accentGlow: store.running.isEmpty ? nil : OS.Color.Status.renewing) {
                 Text("签名检测 · 定时续签")
                 Text("无线部署 · 失败重试").foregroundStyle(.secondary)
                 if let current = store.running.first, let stage = current.runningStage, let progress = current.progress {
@@ -172,13 +176,13 @@ private struct ArchitectureFlow: View {
         .frame(minHeight: OS.Metric.heroHeight)
     }
 
-    private func node<Content: View>(_ title: String, symbol: String,
+    private func node<Content: View>(_ title: String, symbol: String, accentGlow: Color? = nil,
                                      @ViewBuilder content: () -> Content) -> some View {
-        WorkbenchCard {
+        WorkbenchCard(interactive: true, accentGlow: accentGlow) {
             VStack(alignment: .leading, spacing: OS.Space.s) {
                 Image(systemName: symbol)
                     .font(.system(size: OS.Metric.deviceIcon))
-                    .foregroundStyle(OS.Color.accent)
+                    .foregroundStyle(accentGlow ?? OS.Color.accent)
                     .accessibilityHidden(true)
                 Text(title).font(OS.Font.headline)
                 content().font(OS.Font.callout)

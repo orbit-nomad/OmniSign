@@ -15,8 +15,14 @@ struct NoticeStack: View {
                     .scaleEffect(index == 0 || reduceMotion ? 1 : 0.96, anchor: .top)
                     .opacity(index == 0 ? 1 : 0.7)
                     .transition(.asymmetric(
-                        insertion: .opacity.animation(OS.Motion.resolve(OS.Motion.toastIn, reduceMotion: reduceMotion)),
-                        removal: .opacity.animation(OS.Motion.toastOut)))
+                        insertion: reduceMotion
+                            ? .opacity.animation(OS.Motion.resolve(OS.Motion.toastIn, reduceMotion: true))
+                            : .opacity.combined(with: .scale(scale: 0.96, anchor: .top)).combined(with: .offset(y: -6))
+                                .animation(OS.Motion.toastIn),
+                        removal: reduceMotion
+                            ? .opacity.animation(OS.Motion.toastOut)
+                            : .opacity.combined(with: .scale(scale: 0.96, anchor: .top)).combined(with: .offset(y: -8))
+                                .animation(OS.Motion.toastOut)))
             }
             if notices.count > OS.Metric.maxToasts {
                 Button("还有 \(notices.count - OS.Metric.maxToasts) 条提醒") { store.openWorkbench(.overview) }
@@ -33,6 +39,8 @@ struct NoticeStack: View {
 struct NoticeCard: View {
     let store: RootStore
     let notice: Notice
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ViewState private var dragOffset: CGFloat = 0
 
     var body: some View {
         let style = presentation
@@ -80,9 +88,29 @@ struct NoticeCard: View {
         .clipShape(shape)
         .overlay { shape.strokeBorder(OS.Color.Stroke.hudEdge, lineWidth: OS.Color.Stroke.standardWidth) }
         .hudHitArea()
-        .gesture(DragGesture(minimumDistance: OS.Space.m).onEnded { value in
-            if value.predictedEndTranslation.height < -OS.Space.section { store.dismiss(notice) }
-        })
+        .offset(y: dragOffset)
+        .opacity(dragOffset < 0 ? max(0.35, 1 + dragOffset / 90) : 1)
+        .gesture(
+            DragGesture(minimumDistance: OS.Space.s)
+                .onChanged { value in
+                    let dy = value.translation.height
+                    if dy < 0 {
+                        dragOffset = dy
+                    } else {
+                        let d: CGFloat = 48
+                        dragOffset = (dy * d * OS.Motion.resistance) / (d + OS.Motion.resistance * abs(dy))
+                    }
+                }
+                .onEnded { value in
+                    if value.predictedEndTranslation.height < -OS.Space.section || value.translation.height < -OS.Space.xxl {
+                        store.dismiss(notice)
+                    } else {
+                        withAnimation(OS.Motion.resolve(OS.Motion.interactive, reduceMotion: reduceMotion)) {
+                            dragOffset = 0
+                        }
+                    }
+                }
+        )
         .task(id: notice.id) {
             if notice.kind == .error || notice.kind == .action {
                 NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested,

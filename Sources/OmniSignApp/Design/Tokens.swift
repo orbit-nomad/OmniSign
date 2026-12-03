@@ -44,6 +44,7 @@ enum OS {
             static let cardHover = adaptive(0xFFFFFF, 0xFFFFFF, lightAlpha: 0.90, darkAlpha: 0.10)
             static let inset = adaptive(0x000000, 0xFFFFFF, lightAlpha: 0.04, darkAlpha: 0.04)
             static let chip = SwiftUI.Color.white.opacity(0.08)
+            static let chipHover = SwiftUI.Color.white.opacity(0.15)
             static let track = SwiftUI.Color.white.opacity(0.12)
             static let pillTrack = SwiftUI.Color.white.opacity(0.15)
         }
@@ -52,6 +53,7 @@ enum OS {
             static let hairline = adaptive(0x000000, 0xFFFFFF, lightAlpha: 0.08, darkAlpha: 0.10)
             static let highContrast = adaptive(0x000000, 0xFFFFFF, lightAlpha: 0.20, darkAlpha: 0.25)
             static let hudEdge = SwiftUI.Color.white.opacity(0.10)
+            static let glassHighlight = adaptive(0xFFFFFF, 0xFFFFFF, lightAlpha: 0.55, darkAlpha: 0.16)
             static let standardWidth: CGFloat = 0.5
         }
 
@@ -114,7 +116,8 @@ enum OS {
         static let interactive = Animation.interactiveSpring(response: 0.18, dampingFraction: 0.88)
         static let content = Animation.spring(response: 0.28, dampingFraction: 1)
         static let toastIn = Animation.spring(response: 0.42, dampingFraction: 0.82)
-        static let toastOut = Animation.easeIn(duration: 0.18)
+        static let toastOut = Animation.easeOut(duration: 0.16)
+        static let hoverFade = Animation.easeOut(duration: 0.15)
         static let ring = Animation.spring(response: 0.6, dampingFraction: 1)
         static let press = Animation.spring(response: 0.2, dampingFraction: 0.7)
         static let pressScale = 0.96
