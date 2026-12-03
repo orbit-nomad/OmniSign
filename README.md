@@ -80,15 +80,6 @@ OmniSign 完全依赖 Apple 官方工具链（`xcodebuild`、`codesign`、`secur
 
 ---
 
-## 多 Agent 协作致谢
-
-本项目由多 Agent 协同完成：
-- **Gemini (Antigravity)** & **Claude Code**：架构设计、交互范式调研与 `ARCHITECTURE.md` / `DESIGN.md` 规划
-- **Codex**：`OmniSignCore` 引擎与 `OmniSignApp` 原生 SwiftUI / AppKit 前端实现及代码审查
-- **Antigravity**：最终构建、测试、打包验证与 GitHub 发布
-
----
-
 ## License
 
 MIT License
