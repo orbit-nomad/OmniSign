@@ -87,7 +87,7 @@
   </tr>
 </table>
 
-> *以上 UI 示意图展示 OmniSign 基于 Liquid Glass 设计的三表面交互形态（数据对应内置 `--demo` 演示场景：iPhone 16 Pro、iPad Pro M4 与 Apple Watch Ultra 2）。点击任意图片可查看原图。*
+> *由 Python 结合 macOS 原生字体与 SF Symbols 程序化渲染（[render_ui_showcase.py](./docs/assets/render_ui_showcase.py)），对应内置 `--demo` 演示场景（iPhone 16 Pro、iPad Pro M4 与 Apple Watch Ultra 2）。点击任意图片可查看原图。*
 
 ### 全局健康态与呼吸光语义
 
@@ -195,7 +195,7 @@ OmniSign/
 ├── DESIGN.md                          # 三表面前端交互规范、动效曲线与 Design Tokens
 ├── Resources/Info.plist               # LSUIElement 菜单栏常驻与本地网络权限配置
 ├── Scripts/bundle.sh                  # 一键编译、打包 .app 与 ad-hoc 签名脚本
-├── docs/assets/                       # 深浅色自适应 Hero SVG、UI 界面示意图与 LaTeX/TikZ 流水线矢量图
+├── docs/assets/                       # 深浅色自适应 Hero SVG、Python UI 渲染脚本与示意图、LaTeX/TikZ 流水线矢量图
 ├── Sources/
 │   ├── OmniSignCore/                  # 纯核心引擎（零 AppKit / SwiftUI 依赖）
 │   │   ├── Models/                    # 设备、应用、描述文件、任务、错误、健康态模型

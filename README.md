@@ -87,7 +87,7 @@
   </tr>
 </table>
 
-> *UI illustrations depict OmniSign's three native Liquid Glass surfaces populated with the built-in `--demo` scenario (iPhone 16 Pro, iPad Pro M4, and Apple Watch Ultra 2). Click any image to view full resolution.*
+> *Rendered directly via Python + macOS system fonts & SF Symbols ([render_ui_showcase.py](./docs/assets/render_ui_showcase.py)), illustrating OmniSign's three native Liquid Glass surfaces with the built-in `--demo` scenario (iPhone 16 Pro, iPad Pro M4, and Apple Watch Ultra 2). Click any image to view full resolution.*
 
 ### Unified Health & Breathing Glow Semantics
 
@@ -195,7 +195,7 @@ OmniSign/
 ├── DESIGN.md                          # Three-surface UI spec, spring physics, tokens & accessibility
 ├── Resources/Info.plist               # LSUIElement menu bar app & local network usage metadata
 ├── Scripts/bundle.sh                  # Release build, .app bundle assembly & ad-hoc codesign script
-├── docs/assets/                       # Adaptive dark/light Hero SVGs, UI showcase mockups & LaTeX/TikZ pipeline diagrams
+├── docs/assets/                       # Adaptive dark/light Hero SVGs, Python UI renderer & mockups, LaTeX/TikZ pipeline diagrams
 ├── Sources/
 │   ├── OmniSignCore/                  # Pure Swift 6 core library (zero AppKit / SwiftUI imports)
 │   │   ├── Models/                    # Device, SignedApp, Profile, Job, Error, HealthLevel & Snapshot types
