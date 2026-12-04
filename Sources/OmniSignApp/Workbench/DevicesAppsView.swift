@@ -19,25 +19,30 @@ struct DevicesAppsView: View {
     var body: some View {
         ScrollViewReader { proxy in
             VStack(alignment: .leading, spacing: OS.Space.l) {
-                HStack {
-                    Picker("平台", selection: $platform) {
-                        Text("全部").tag(nil as ManagedDevice.Platform?)
-                        ForEach(ManagedDevice.Platform.allCases, id: \.self) {
-                            Text($0.title).tag(Optional($0))
+                AdaptiveGlassContainer(spacing: OS.Space.s) {
+                    HStack {
+                        Picker("平台", selection: $platform) {
+                            Text("全部").tag(nil as ManagedDevice.Platform?)
+                            ForEach(ManagedDevice.Platform.allCases, id: \.self) {
+                                Text($0.title).tag(Optional($0))
+                            }
                         }
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
+                        Spacer()
+                        Button("添加 App…", systemImage: "plus") { addApp = true }
+                            .omniGlassButton()
+                            .disabled(!store.canRenew)
                     }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    Spacer()
-                    Button("添加 App…", systemImage: "plus") { addApp = true }
-                        .disabled(!store.canRenew)
                 }
                 CountdownTimeline(store: store, expiration: store.shortest(in: store.placements)?.expiration) { now in
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: OS.Metric.deviceCardMin,
-                                                          maximum: OS.Metric.deviceCardMax), spacing: OS.Space.l)],
-                              alignment: .leading, spacing: OS.Space.l) {
-                        ForEach(visibleDevices) { device in
-                            card(device, now: now).id(device.id)
+                    AdaptiveGlassContainer(spacing: OS.Space.l) {
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: OS.Metric.deviceCardMin,
+                                                              maximum: OS.Metric.deviceCardMax), spacing: OS.Space.l)],
+                                  alignment: .leading, spacing: OS.Space.l) {
+                            ForEach(visibleDevices) { device in
+                                card(device, now: now).id(device.id)
+                            }
                         }
                     }
                     if visibleDevices.isEmpty {
@@ -77,6 +82,18 @@ struct DevicesAppsView: View {
                 ProfileInspector(store: store, app: app)
                     .id(app.id)
                     .inspectorColumnWidth(OS.Metric.inspectorWidth)
+            }
+        }
+        .toolbar {
+            if let fallbackApp = store.snapshot.apps.first {
+                ToolbarItem(placement: .automatic) {
+                    Button {
+                        inspectorAppID = inspectorAppID == nil ? fallbackApp.id : nil
+                    } label: {
+                        Label("检查器", systemImage: "sidebar.right")
+                    }
+                    .help(inspectorAppID == nil ? "显示描述文件检查器" : "隐藏描述文件检查器")
+                }
             }
         }
     }
@@ -170,9 +187,12 @@ struct DevicesAppsView: View {
             .buttonStyle(TactileButtonStyle(scale: 0.985))
             if device.platform != .watch {
                 if let job = entry.job, job.isActive {
-                    Button("取消") { store.cancel(job.id) }.disabled(!store.canRenew)
+                    Button("取消") { store.cancel(job.id) }
+                        .omniGlassButton()
+                        .disabled(!store.canRenew)
                 } else {
                     Button("立即续签") { store.renew(appID: app.id, deviceID: device.id) }
+                        .omniGlassButton()
                         .disabled(!store.canRenew || !device.isPaired)
                 }
             }
@@ -293,16 +313,20 @@ private struct AddAppView: View {
                     }
                 }
             }
-            HStack {
-                Spacer()
-                Button("取消", role: .cancel) { dismiss() }
-                Button("添加") {
-                    store.saveApp(SignedApp(bundleID: bundle, displayName: name, projectPath: projectPath,
-                                           scheme: scheme, platform: platform))
-                    dismiss()
+            AdaptiveGlassContainer(spacing: OS.Space.s) {
+                HStack {
+                    Spacer()
+                    Button("取消", role: .cancel) { dismiss() }
+                        .omniGlassButton()
+                    Button("添加") {
+                        store.saveApp(SignedApp(bundleID: bundle, displayName: name, projectPath: projectPath,
+                                               scheme: scheme, platform: platform))
+                        dismiss()
+                    }
+                    .omniGlassButton(prominent: true)
+                    .keyboardShortcut(.defaultAction)
+                    .disabled([name, bundle, scheme, projectPath].contains { $0.trimmingCharacters(in: .whitespaces).isEmpty })
                 }
-                .keyboardShortcut(.defaultAction)
-                .disabled([name, bundle, scheme, projectPath].contains { $0.trimmingCharacters(in: .whitespaces).isEmpty })
             }
         }
         .formStyle(.grouped)

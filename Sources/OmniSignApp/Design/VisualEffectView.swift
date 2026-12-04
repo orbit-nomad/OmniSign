@@ -1,8 +1,13 @@
 import AppKit
 import SwiftUI
 
+/// AppKit frosted-glass backing used on macOS 14–15 fallbacks and specialized window surfaces,
+/// matching CodexBar's native `NSVisualEffectView` material blending discipline.
 struct VisualEffectView: NSViewRepresentable {
     var material: NSVisualEffectView.Material
+    var blendingMode: NSVisualEffectView.BlendingMode? = nil
+    var state: NSVisualEffectView.State = .followsWindowActiveState
+
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var contrast
 
@@ -11,7 +16,6 @@ struct VisualEffectView: NSViewRepresentable {
         container.wantsLayer = true
         let effect = NSVisualEffectView()
         effect.autoresizingMask = [.width, .height]
-        effect.state = .active
         container.addSubview(effect)
         return container
     }
@@ -20,18 +24,29 @@ struct VisualEffectView: NSViewRepresentable {
         guard let effect = container.subviews.first as? NSVisualEffectView else { return }
         effect.frame = container.bounds
         effect.material = material
-        effect.blendingMode = material == .underWindowBackground ? .withinWindow : .behindWindow
+        effect.state = state
+        effect.blendingMode = blendingMode ?? defaultBlendingMode(for: material)
         effect.isHidden = reduceTransparency || contrast == .increased
 
-        let fallback: NSColor
-        switch material {
+        let fallback: NSColor = switch material {
         case .hudWindow, .popover:
-            fallback = NSColor(srgbRed: 28 / 255, green: 28 / 255, blue: 30 / 255, alpha: 1)
-        case .sidebar: fallback = .controlBackgroundColor
-        default: fallback = .windowBackgroundColor
+            NSColor(srgbRed: 28 / 255, green: 28 / 255, blue: 30 / 255, alpha: 1)
+        case .sidebar:
+            .controlBackgroundColor
+        default:
+            .windowBackgroundColor
         }
         container.effectiveAppearance.performAsCurrentDrawingAppearance {
             container.layer?.backgroundColor = effect.isHidden ? fallback.cgColor : NSColor.clear.cgColor
+        }
+    }
+
+    private func defaultBlendingMode(for material: NSVisualEffectView.Material) -> NSVisualEffectView.BlendingMode {
+        switch material {
+        case .underWindowBackground, .headerView:
+            .withinWindow
+        default:
+            .behindWindow
         }
     }
 }

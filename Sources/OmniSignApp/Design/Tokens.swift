@@ -39,9 +39,13 @@ enum OS {
         enum Surface {
             static let hud = SwiftUI.Color.black.opacity(0.88)
             static let hudExpanded = SwiftUI.Color.black.opacity(0.55)
+            static let hudGlassTint = SwiftUI.Color.black.opacity(0.32)
+            static let hudExpandedGlassTint = SwiftUI.Color.black.opacity(0.42)
             static let opaqueHUD = SwiftUI.Color(nsColor: rgb(0x1C1C1E))
             static let card = adaptive(0xFFFFFF, 0xFFFFFF, lightAlpha: 0.72, darkAlpha: 0.06)
             static let cardHover = adaptive(0xFFFFFF, 0xFFFFFF, lightAlpha: 0.90, darkAlpha: 0.10)
+            static let cardGlassTint = adaptive(0xFFFFFF, 0xFFFFFF, lightAlpha: 0.24, darkAlpha: 0.04)
+            static let cardHoverGlassTint = adaptive(0xFFFFFF, 0xFFFFFF, lightAlpha: 0.38, darkAlpha: 0.09)
             static let inset = adaptive(0x000000, 0xFFFFFF, lightAlpha: 0.04, darkAlpha: 0.04)
             static let chip = SwiftUI.Color.white.opacity(0.08)
             static let chipHover = SwiftUI.Color.white.opacity(0.15)

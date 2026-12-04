@@ -9,26 +9,28 @@ struct NoticeStack: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        VStack(spacing: OS.Space.xs) {
-            ForEach(Array(notices.prefix(OS.Metric.maxToasts).enumerated()), id: \.element.id) { index, notice in
-                NoticeCard(store: store, notice: notice)
-                    .scaleEffect(index == 0 || reduceMotion ? 1 : 0.96, anchor: .top)
-                    .opacity(index == 0 ? 1 : 0.7)
-                    .transition(.asymmetric(
-                        insertion: reduceMotion
-                            ? .opacity.animation(OS.Motion.resolve(OS.Motion.toastIn, reduceMotion: true))
-                            : .opacity.combined(with: .scale(scale: 0.96, anchor: .top)).combined(with: .offset(y: -6))
-                                .animation(OS.Motion.toastIn),
-                        removal: reduceMotion
-                            ? .opacity.animation(OS.Motion.toastOut)
-                            : .opacity.combined(with: .scale(scale: 0.96, anchor: .top)).combined(with: .offset(y: -8))
-                                .animation(OS.Motion.toastOut)))
-            }
-            if notices.count > OS.Metric.maxToasts {
-                Button("还有 \(notices.count - OS.Metric.maxToasts) 条提醒") { store.openWorkbench(.overview) }
-                    .buttonStyle(.bordered)
-                    .hudHitArea()
-                    .font(OS.Font.hudCaption)
+        AdaptiveGlassContainer(spacing: OS.Space.xs) {
+            VStack(spacing: OS.Space.xs) {
+                ForEach(Array(notices.prefix(OS.Metric.maxToasts).enumerated()), id: \.element.id) { index, notice in
+                    NoticeCard(store: store, notice: notice)
+                        .scaleEffect(index == 0 || reduceMotion ? 1 : 0.96, anchor: .top)
+                        .opacity(index == 0 ? 1 : 0.7)
+                        .transition(.asymmetric(
+                            insertion: reduceMotion
+                                ? .opacity.animation(OS.Motion.resolve(OS.Motion.toastIn, reduceMotion: true))
+                                : .opacity.combined(with: .scale(scale: 0.96, anchor: .top)).combined(with: .offset(y: -6))
+                                    .animation(OS.Motion.toastIn),
+                            removal: reduceMotion
+                                ? .opacity.animation(OS.Motion.toastOut)
+                                : .opacity.combined(with: .scale(scale: 0.96, anchor: .top)).combined(with: .offset(y: -8))
+                                    .animation(OS.Motion.toastOut)))
+                }
+                if notices.count > OS.Metric.maxToasts {
+                    Button("还有 \(notices.count - OS.Metric.maxToasts) 条提醒") { store.openWorkbench(.overview) }
+                        .omniGlassButton()
+                        .hudHitArea()
+                        .font(OS.Font.hudCaption)
+                }
             }
         }
         .frame(width: width)
@@ -44,49 +46,51 @@ struct NoticeCard: View {
 
     var body: some View {
         let style = presentation
-        let shape = RoundedRectangle(cornerRadius: OS.Radius.l)
-        VStack(alignment: .leading, spacing: OS.Space.xs) {
-            HStack(alignment: .top, spacing: OS.Space.s) {
-                Image(systemName: style.symbol).foregroundStyle(style.color)
-                    .font(.system(size: OS.Metric.icon))
-                VStack(alignment: .leading, spacing: OS.Space.xxs) {
-                    Text(notice.title).font(OS.Font.hudTitle).lineLimit(1)
-                    if let body = notice.body {
-                        Text(body).font(OS.Font.hudBody)
-                            .foregroundStyle(OS.Color.Text.onHUDSecondary)
-                            .lineLimit(2)
+        let shape = RoundedRectangle(cornerRadius: OS.Radius.l, style: .continuous)
+        HStack(spacing: OS.Space.s) {
+            Capsule()
+                .fill(style.color)
+                .frame(width: OS.Metric.toastStripe)
+                .padding(.vertical, OS.Space.xs)
+            VStack(alignment: .leading, spacing: OS.Space.xs) {
+                HStack(alignment: .top, spacing: OS.Space.s) {
+                    Image(systemName: style.symbol).foregroundStyle(style.color)
+                        .font(.system(size: OS.Metric.icon))
+                    VStack(alignment: .leading, spacing: OS.Space.xxs) {
+                        Text(notice.title).font(OS.Font.hudTitle).lineLimit(1)
+                        if let body = notice.body {
+                            Text(body).font(OS.Font.hudBody)
+                                .foregroundStyle(OS.Color.Text.onHUDSecondary)
+                                .lineLimit(2)
+                        }
                     }
+                    Spacer(minLength: 0)
+                    Button("关闭", systemImage: "xmark") { store.dismiss(notice) }
+                        .labelStyle(.iconOnly)
+                        .buttonStyle(.borderless)
+                        .help("关闭提醒")
                 }
-                Spacer(minLength: 0)
-                Button("关闭", systemImage: "xmark") { store.dismiss(notice) }
-                    .labelStyle(.iconOnly)
-                    .buttonStyle(.borderless)
-                    .help("关闭提醒")
-            }
-            let actions = Array(notice.actions.filter { $0 != .dismiss }.prefix(2))
-            if !actions.isEmpty {
-                HStack {
-                    Spacer()
-                    ForEach(actions, id: \.self) { action in
-                        Button(action.title) { store.perform(action, from: notice) }
-                            .disabled(store.isDemoMode && action.requiresLive)
-                            .help(store.isDemoMode && action.requiresLive ? "演示模式不可用" : action.title)
+                let actions = Array(notice.actions.filter { $0 != .dismiss }.prefix(2))
+                if !actions.isEmpty {
+                    AdaptiveGlassContainer(spacing: OS.Space.xs) {
+                        HStack {
+                            Spacer()
+                            ForEach(actions, id: \.self) { action in
+                                Button(action.title) { store.perform(action, from: notice) }
+                                    .omniGlassButton()
+                                    .disabled(store.isDemoMode && action.requiresLive)
+                                    .help(store.isDemoMode && action.requiresLive ? "演示模式不可用" : action.title)
+                            }
+                        }
                     }
+                    .controlSize(.small)
                 }
-                .controlSize(.small)
             }
         }
         .padding(OS.Space.m)
         .frame(minHeight: OS.Metric.toastHeight, alignment: .leading)
         .foregroundStyle(OS.Color.Text.onHUD)
-        .background {
-            VisualEffectView(material: .hudWindow).overlay(OS.Color.Surface.hudExpanded)
-        }
-        .overlay(alignment: .leading) {
-            Rectangle().fill(style.color).frame(width: OS.Metric.toastStripe)
-        }
-        .clipShape(shape)
-        .overlay { shape.strokeBorder(OS.Color.Stroke.hudEdge, lineWidth: OS.Color.Stroke.standardWidth) }
+        .omniGlass(.hud(tint: style.color.opacity(0.16)), in: shape, interactive: true)
         .hudHitArea()
         .offset(y: dragOffset)
         .opacity(dragOffset < 0 ? max(0.35, 1 + dragOffset / 90) : 1)

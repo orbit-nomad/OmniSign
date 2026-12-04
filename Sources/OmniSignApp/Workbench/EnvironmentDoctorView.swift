@@ -8,14 +8,21 @@ struct EnvironmentDoctorView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: OS.Space.xxl) {
-            HStack {
-                let checks = store.diagnostics
-                Text("\(checks.count { $0.status == .pass }) 项通过 · \(checks.count { $0.status == .warn }) 项警告 · \(checks.count { $0.status == .fail }) 项失败")
-                    .font(OS.Font.mono)
-                Spacer()
-                if store.isChecking { ProgressView().controlSize(.small) }
-                Button("重新检测", systemImage: "arrow.clockwise") { store.inspect() }
-                    .disabled(store.isChecking || store.isSwitching)
+            AdaptiveGlassContainer(spacing: OS.Space.s) {
+                HStack(spacing: OS.Space.s) {
+                    let checks = store.diagnostics
+                    diagnosticBadge("\(checks.count { $0.status == .pass }) 通过",
+                                    symbol: "checkmark.circle.fill", color: OS.Color.Status.healthy)
+                    diagnosticBadge("\(checks.count { $0.status == .warn }) 警告",
+                                    symbol: "exclamationmark.triangle.fill", color: OS.Color.Status.warning)
+                    diagnosticBadge("\(checks.count { $0.status == .fail }) 失败",
+                                    symbol: "xmark.octagon.fill", color: OS.Color.Status.urgent)
+                    Spacer()
+                    if store.isChecking { ProgressView().controlSize(.small) }
+                    Button("重新检测", systemImage: "arrow.clockwise") { store.inspect() }
+                        .omniGlassButton()
+                        .disabled(store.isChecking || store.isSwitching)
+                }
             }
             if visibleChecks.isEmpty {
                 ContentUnavailableView("暂无检测结果", systemImage: "stethoscope",
@@ -60,6 +67,7 @@ struct EnvironmentDoctorView: View {
                                 Spacer()
                                 if let action = check.remediation {
                                     Button(remediationTitle(for: action)) { store.remediate(action) }
+                                        .omniGlassButton()
                                         .disabled(store.isDemoMode)
                                         .help(store.isDemoMode ? "演示模式不可用" : remediationTitle(for: action))
                                 }
@@ -69,6 +77,15 @@ struct EnvironmentDoctorView: View {
                 }
             }
         }
+    }
+
+    private func diagnosticBadge(_ text: String, symbol: String, color: Color) -> some View {
+        Label(text, systemImage: symbol)
+            .font(OS.Font.mono)
+            .foregroundStyle(color)
+            .padding(.horizontal, OS.Space.m)
+            .padding(.vertical, OS.Space.xs)
+            .omniGlass(.tinted(color.opacity(0.14)), in: Capsule())
     }
 
     private func style(_ status: DiagnosticCheck.Status) -> (symbol: String, level: HealthLevel, label: String) {
@@ -115,7 +132,9 @@ struct DeveloperModeGuide: View {
             Text("1. 在 iPhone 或 iPad 上打开「设置」。")
             Text("2. 进入「隐私与安全性」›「开发者模式」，打开开关。")
             Text("3. 重启设备并解锁，按系统提示确认，然后在 OmniSign 重新检测。")
-            Button("完成", action: done).keyboardShortcut(.defaultAction)
+            Button("完成", action: done)
+                .omniGlassButton(prominent: true)
+                .keyboardShortcut(.defaultAction)
         }
         .padding(OS.Space.xxxl)
         .frame(width: OS.Metric.onboardingWidth, alignment: .leading)

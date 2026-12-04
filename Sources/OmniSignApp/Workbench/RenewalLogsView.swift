@@ -8,53 +8,55 @@ struct RenewalLogsView: View {
 
     var body: some View {
         CountdownTimeline(store: store, seconds: true) { now in
-            HStack(alignment: .top, spacing: OS.Space.xxl) {
-                VStack(alignment: .leading, spacing: OS.Space.m) {
-                    Text("续签队列").font(OS.Font.title)
-                    let queue = store.jobs.filter { job in
-                        guard matching(store.appName(job.appID) + " " + store.deviceName(job.deviceID)) else { return false }
-                        switch job.state {
-                        case .running, .pending, .blocked, .failed: return true
-                        default: return false
-                        }
-                    }
-                    .filter { job in
-                        store.jobs.first { $0.appID == job.appID && $0.deviceID == job.deviceID }?.id == job.id
-                    }
-                    if queue.isEmpty {
-                        WorkbenchCard { Text("队列为空").foregroundStyle(.secondary) }
-                    }
-                    ForEach(queue) { job in
-                        WorkbenchCard { RenewalJobRow(store: store, job: job, now: now) }
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .topLeading)
-                VStack(alignment: .leading, spacing: OS.Space.m) {
-                    Text("时间线").font(OS.Font.title)
-                    Picker("筛选事件", selection: $filter) {
-                        Text("全部").tag(nil as ActivityEntry.Kind?)
-                        ForEach(ActivityEntry.Kind.allCases, id: \.self) { Text($0.rawValue).tag(Optional($0)) }
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    let entries = store.activity.filter {
-                        (filter == nil || $0.kind == filter) && matching($0.title + " " + ($0.detail ?? ""))
-                    }
-                    if entries.isEmpty {
-                        WorkbenchCard { Text("暂无匹配事件").foregroundStyle(.secondary) }
-                    }
-                    let groups = Dictionary(grouping: entries) { Calendar.current.startOfDay(for: $0.date) }
-                    ForEach(groups.keys.sorted(by: >), id: \.self) { date in
-                        Text(date.formatted(date: .abbreviated, time: .omitted)).font(OS.Font.headline)
-                        WorkbenchCard {
-                            VStack(alignment: .leading, spacing: OS.Space.m) {
-                                ForEach(groups[date] ?? []) { ActivityRow(entry: $0) }
+            AdaptiveGlassContainer(spacing: OS.Space.m) {
+                HStack(alignment: .top, spacing: OS.Space.xxl) {
+                    VStack(alignment: .leading, spacing: OS.Space.m) {
+                        Text("续签队列").font(OS.Font.title)
+                        let queue = store.jobs.filter { job in
+                            guard matching(store.appName(job.appID) + " " + store.deviceName(job.deviceID)) else { return false }
+                            switch job.state {
+                            case .running, .pending, .blocked, .failed: return true
+                            default: return false
                             }
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .filter { job in
+                            store.jobs.first { $0.appID == job.appID && $0.deviceID == job.deviceID }?.id == job.id
+                        }
+                        if queue.isEmpty {
+                            WorkbenchCard { Text("队列为空").foregroundStyle(.secondary) }
+                        }
+                        ForEach(queue) { job in
+                            WorkbenchCard { RenewalJobRow(store: store, job: job, now: now) }
                         }
                     }
+                    .frame(maxWidth: .infinity, alignment: .topLeading)
+                    VStack(alignment: .leading, spacing: OS.Space.m) {
+                        Text("时间线").font(OS.Font.title)
+                        Picker("筛选事件", selection: $filter) {
+                            Text("全部").tag(nil as ActivityEntry.Kind?)
+                            ForEach(ActivityEntry.Kind.allCases, id: \.self) { Text($0.rawValue).tag(Optional($0)) }
+                        }
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
+                        let entries = store.activity.filter {
+                            (filter == nil || $0.kind == filter) && matching($0.title + " " + ($0.detail ?? ""))
+                        }
+                        if entries.isEmpty {
+                            WorkbenchCard { Text("暂无匹配事件").foregroundStyle(.secondary) }
+                        }
+                        let groups = Dictionary(grouping: entries) { Calendar.current.startOfDay(for: $0.date) }
+                        ForEach(groups.keys.sorted(by: >), id: \.self) { date in
+                            Text(date.formatted(date: .abbreviated, time: .omitted)).font(OS.Font.headline)
+                            WorkbenchCard {
+                                VStack(alignment: .leading, spacing: OS.Space.m) {
+                                    ForEach(groups[date] ?? []) { ActivityRow(entry: $0) }
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .topLeading)
                 }
-                .frame(maxWidth: .infinity, alignment: .topLeading)
             }
         }
     }
@@ -116,15 +118,15 @@ struct RenewalJobRow: View {
     @ViewBuilder private var action: some View {
         switch job.state {
         case .pending, .running:
-            Button("取消") { store.cancel(job.id) }.disabled(!store.canRenew)
+            Button("取消") { store.cancel(job.id) }.omniGlassButton().disabled(!store.canRenew)
         case .blocked(.authRequired):
-            Button("打开 Xcode") { store.openXcode() }.disabled(store.isDemoMode)
+            Button("打开 Xcode") { store.openXcode() }.omniGlassButton().disabled(store.isDemoMode)
         case .blocked(.developerModeDisabled):
-            Button("查看步骤") { store.perform(.openDeveloperSettings) }.disabled(store.isDemoMode)
+            Button("查看步骤") { store.perform(.openDeveloperSettings) }.omniGlassButton().disabled(store.isDemoMode)
         case .blocked(.appLimitReached):
-            Button("查看设备") { store.openWorkbench(.devices, device: job.deviceID) }
+            Button("查看设备") { store.openWorkbench(.devices, device: job.deviceID) }.omniGlassButton()
         case .failed, .blocked:
-            Button("立即重试") { store.retry(job.id) }.disabled(!store.canRenew)
+            Button("立即重试") { store.retry(job.id) }.omniGlassButton().disabled(!store.canRenew)
         default: EmptyView()
         }
     }

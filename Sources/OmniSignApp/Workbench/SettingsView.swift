@@ -24,14 +24,10 @@ struct SettingsView: View {
     private var urgentHours: Double { boundedHours(policy.urgentThreshold, in: urgentRange, fallback: 12) }
 
     var body: some View {
-        TabView {
-            general.tabItem { Label("通用", systemImage: "gearshape") }
-            renewal.tabItem { Label("续签", systemImage: "arrow.triangle.2.circlepath") }
-            hud.tabItem { Label("HUD", systemImage: "macbook") }
-            advanced.tabItem { Label("高级", systemImage: "slider.horizontal.3") }
-        }
-        .padding(OS.Space.l)
-        .onAppear { loginItem.refresh() }
+        settingsTabs
+            .omniScrollEdgeEffect()
+            .padding(OS.Space.l)
+            .onAppear { loginItem.refresh() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)) { _ in
             screens = NSScreen.screens
         }
@@ -45,6 +41,25 @@ struct SettingsView: View {
             }
         } message: { action in
             Text(action == .cache ? "仅移除七天未修改的构建目录。" : "设备、App 和续签历史会保留。")
+        }
+    }
+
+    @ViewBuilder
+    private var settingsTabs: some View {
+        if #available(macOS 15.0, iOS 18.0, *) {
+            TabView {
+                Tab("通用", systemImage: "gearshape") { general }
+                Tab("续签", systemImage: "arrow.triangle.2.circlepath") { renewal }
+                Tab("HUD", systemImage: "macbook") { hud }
+                Tab("高级", systemImage: "slider.horizontal.3") { advanced }
+            }
+        } else {
+            TabView {
+                general.tabItem { Label("通用", systemImage: "gearshape") }
+                renewal.tabItem { Label("续签", systemImage: "arrow.triangle.2.circlepath") }
+                hud.tabItem { Label("HUD", systemImage: "macbook") }
+                advanced.tabItem { Label("高级", systemImage: "slider.horizontal.3") }
+            }
         }
     }
 
@@ -300,26 +315,47 @@ struct SettingsView: View {
 
 struct HUDModePicker: View {
     let store: RootStore
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Namespace private var modeGlass
 
     var body: some View {
-        HStack(spacing: OS.Space.s) {
-            ForEach(HUDMode.allCases) { mode in
-                let selected = store.hudMode == mode
-                let shape = RoundedRectangle(cornerRadius: OS.Radius.m)
-                Button {
-                    store.hudMode = mode
-                } label: {
-                    VStack(spacing: OS.Space.s) {
-                        Image(systemName: mode.symbol).font(.system(size: OS.Metric.deviceIcon))
-                        Text(mode.title).font(OS.Font.caption)
+        AdaptiveGlassContainer(spacing: OS.Space.s) {
+            HStack(spacing: OS.Space.s) {
+                ForEach(HUDMode.allCases) { mode in
+                    let selected = store.hudMode == mode
+                    let shape = RoundedRectangle(cornerRadius: OS.Radius.m, style: .continuous)
+                    Button {
+                        withAnimation(OS.Motion.resolve(OS.Motion.content, reduceMotion: reduceMotion)) {
+                            store.hudMode = mode
+                        }
+                    } label: {
+                        VStack(spacing: OS.Space.s) {
+                            Image(systemName: mode.symbol)
+                                .font(.system(size: OS.Metric.deviceIcon))
+                                .foregroundStyle(selected ? OS.Color.accent : .primary)
+                            Text(mode.title)
+                                .font(OS.Font.caption)
+                                .foregroundStyle(selected ? .primary : .secondary)
+                        }
+                        .padding(OS.Space.m)
+                        .frame(maxWidth: .infinity)
+                        .omniGlass(
+                            selected ? .tinted(OS.Color.accent.opacity(0.22)) : .regular,
+                            in: shape,
+                            interactive: true
+                        )
+                        .omniGlassID(mode, in: modeGlass)
+                        .overlay {
+                            if selected {
+                                shape.strokeBorder(OS.Color.accent.opacity(0.75), lineWidth: 1)
+                                    .allowsHitTesting(false)
+                            }
+                        }
+                        .contentShape(shape)
                     }
-                    .padding(OS.Space.m)
-                    .frame(maxWidth: .infinity)
-                    .background(OS.Color.Surface.inset, in: shape)
-                    .overlay { shape.strokeBorder(selected ? OS.Color.accent : OS.Color.Stroke.hairline) }
+                    .buttonStyle(TactileButtonStyle(scale: 0.97))
+                    .accessibilityAddTraits(selected ? .isSelected : [])
                 }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
     }

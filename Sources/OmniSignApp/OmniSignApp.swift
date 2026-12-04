@@ -81,17 +81,23 @@ final class OmniSignDelegate: NSObject, NSApplicationDelegate {
             contentRect: NSRect(x: 0, y: 0, width: OS.Metric.windowWidth, height: OS.Metric.windowHeight),
             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
             backing: .buffered, defer: false)
-        window.title = "OmniSign 主控台"
-        window.titleVisibility = .hidden
-        window.titlebarAppearsTransparent = true
-        window.toolbarStyle = .unified
+        window.title = store.selectedSection.title
+        // On macOS 26+ NavigationSplitView owns the unified Liquid Glass toolbar, title, and scroll edge effects.
+        if #unavailable(macOS 26.0) {
+            window.titleVisibility = .hidden
+            window.titlebarAppearsTransparent = true
+            window.toolbarStyle = .unified
+        }
         window.isReleasedWhenClosed = false
         window.contentMinSize = CGSize(width: OS.Metric.minimumWidth, height: OS.Metric.minimumHeight)
         let hosting = NSHostingController(rootView: WorkbenchView(store: store))
         hosting.sizingOptions = []
         window.contentViewController = hosting
-        window.setContentSize(CGSize(width: OS.Metric.windowWidth, height: OS.Metric.windowHeight))
-        window.center()
+        if !window.setFrameUsingName("OmniSign.WorkbenchWindow") {
+            window.setContentSize(CGSize(width: OS.Metric.windowWidth, height: OS.Metric.windowHeight))
+            window.center()
+        }
+        window.setFrameAutosaveName("OmniSign.WorkbenchWindow")
         workbenchWindow = window
         window.makeKeyAndOrderFront(nil)
     }

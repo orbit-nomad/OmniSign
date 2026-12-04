@@ -7,26 +7,31 @@ struct OverviewView: View {
     var body: some View {
         CountdownTimeline(store: store, expiration: store.shortest(in: store.placements)?.expiration) { now in
             VStack(alignment: .leading, spacing: OS.Space.xxl) {
-                HStack {
-                    HealthLabel(level: store.health(at: now))
-                    Spacer()
-                    if store.isScanning { ProgressView().controlSize(.small) }
-                    Button("扫描设备", systemImage: "antenna.radiowaves.left.and.right") { store.scan() }
-                        .disabled(store.isScanning || store.isSwitching)
-                    Button("全部立即续签", systemImage: "arrow.clockwise") { store.renewAll() }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(!store.canRenew || store.snapshot.apps.isEmpty)
+                AdaptiveGlassContainer(spacing: OS.Space.s) {
+                    HStack(spacing: OS.Space.s) {
+                        HealthStatusPill(level: store.health(at: now))
+                        Spacer()
+                        if store.isScanning { ProgressView().controlSize(.small) }
+                        Button("扫描设备", systemImage: "antenna.radiowaves.left.and.right") { store.scan() }
+                            .omniGlassButton()
+                            .disabled(store.isScanning || store.isSwitching)
+                        Button("全部立即续签", systemImage: "arrow.clockwise") { store.renewAll() }
+                            .omniGlassButton(prominent: true)
+                            .disabled(!store.canRenew || store.snapshot.apps.isEmpty)
+                    }
                 }
                 ArchitectureFlow(store: store, now: now)
 
-                HStack(alignment: .top, spacing: OS.Space.m) {
-                    tile("最短剩余", value: Formatting.countdown(store.shortest(in: store.placements)?.remaining(at: now), compact: true),
-                         detail: store.shortest(in: store.placements)?.app.displayName ?? "暂无有效期",
-                         color: HealthPresentation(store.health(at: now)).contrastColor)
-                    tile("管理中", value: "\(store.snapshot.apps.count) App", detail: "\(store.devices.count) 台设备")
-                    quotaTile(now: now)
-                    tile("下次检查", value: Formatting.clock(store.snapshot.nextEvaluationAt),
-                         detail: "每 \(Int(store.snapshot.policy.checkInterval / Formatting.minute)) 分钟")
+                AdaptiveGlassContainer(spacing: OS.Space.m) {
+                    HStack(alignment: .top, spacing: OS.Space.m) {
+                        tile("最短剩余", value: Formatting.countdown(store.shortest(in: store.placements)?.remaining(at: now), compact: true),
+                             detail: store.shortest(in: store.placements)?.app.displayName ?? "暂无有效期",
+                             color: HealthPresentation(store.health(at: now)).contrastColor)
+                        tile("管理中", value: "\(store.snapshot.apps.count) App", detail: "\(store.devices.count) 台设备")
+                        quotaTile(now: now)
+                        tile("下次检查", value: Formatting.clock(store.snapshot.nextEvaluationAt),
+                             detail: "每 \(Int(store.snapshot.policy.checkInterval / Formatting.minute)) 分钟")
+                    }
                 }
 
                 let upcoming = store.placements.filter {
@@ -49,6 +54,7 @@ struct OverviewView: View {
                                     }
                                     Spacer()
                                     Button("立即续签") { store.renew(appID: entry.app.id, deviceID: entry.device?.id) }
+                                        .omniGlassButton()
                                         .disabled(!store.canRenew || entry.device?.isPaired != true || entry.app.platform == .watch)
                                 }
                             }
@@ -73,6 +79,7 @@ struct OverviewView: View {
                                 Spacer()
                                 ForEach(notice.actions.filter { $0 != .dismiss }, id: \.self) { action in
                                     Button(action.title) { store.perform(action, from: notice) }
+                                        .omniGlassButton()
                                         .disabled(store.isDemoMode && action.requiresLive)
                                 }
                                 Button("关闭提醒", systemImage: "xmark") { store.dismiss(notice) }
@@ -144,31 +151,33 @@ private struct ArchitectureFlow: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        HStack(spacing: OS.Space.xs) {
-            node("Mac 主程序", symbol: "macbook") {
-                Text(store.environment?.xcodeVersion ?? "Xcode").foregroundStyle(.secondary)
-                Text(store.snapshot.account.teamName ?? "Apple 开发账号").foregroundStyle(.secondary)
-            }
-            connection(active: false)
-            node("统一自动续签服务", symbol: "arrow.triangle.2.circlepath",
-                 accentGlow: store.running.isEmpty ? nil : OS.Color.Status.renewing) {
-                Text("签名检测 · 定时续签")
-                Text("无线部署 · 失败重试").foregroundStyle(.secondary)
-                if let current = store.running.first, let stage = current.runningStage, let progress = current.progress {
-                    StageProgress(stage: stage, progress: progress)
+        AdaptiveGlassContainer(spacing: OS.Space.s) {
+            HStack(spacing: OS.Space.xs) {
+                node("Mac 主程序", symbol: "macbook") {
+                    Text(store.environment?.xcodeVersion ?? "Xcode").foregroundStyle(.secondary)
+                    Text(store.snapshot.account.teamName ?? "Apple 开发账号").foregroundStyle(.secondary)
                 }
-            }
-            connection(active: !store.running.isEmpty)
-            node("Apple 设备", symbol: "iphone.and.arrow.forward") {
-                ForEach(ManagedDevice.Platform.allCases, id: \.self) { platform in
-                    let devices = store.devices.filter { $0.platform == platform }
-                    let health = devices.map { store.health(at: now, device: $0) }.max() ?? .unknown
-                    HStack {
-                        Label(platform.title, systemImage: platform.symbol)
-                        Spacer()
-                        Text(platform == .watch && !devices.isEmpty ? "随附" : "\(devices.count)")
-                            .font(OS.Font.mono)
-                            .foregroundStyle(HealthPresentation(health).contrastColor)
+                connection(active: false)
+                node("统一自动续签服务", symbol: "arrow.triangle.2.circlepath",
+                     accentGlow: store.running.isEmpty ? nil : OS.Color.Status.renewing) {
+                    Text("签名检测 · 定时续签")
+                    Text("无线部署 · 失败重试").foregroundStyle(.secondary)
+                    if let current = store.running.first, let stage = current.runningStage, let progress = current.progress {
+                        StageProgress(stage: stage, progress: progress)
+                    }
+                }
+                connection(active: !store.running.isEmpty)
+                node("Apple 设备", symbol: "iphone.and.arrow.forward") {
+                    ForEach(ManagedDevice.Platform.allCases, id: \.self) { platform in
+                        let devices = store.devices.filter { $0.platform == platform }
+                        let health = devices.map { store.health(at: now, device: $0) }.max() ?? .unknown
+                        HStack {
+                            Label(platform.title, systemImage: platform.symbol)
+                            Spacer()
+                            Text(platform == .watch && !devices.isEmpty ? "随附" : "\(devices.count)")
+                                .font(OS.Font.mono)
+                                .foregroundStyle(HealthPresentation(health).contrastColor)
+                        }
                     }
                 }
             }

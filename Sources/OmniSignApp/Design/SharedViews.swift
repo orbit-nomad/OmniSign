@@ -55,14 +55,27 @@ struct StageProgress: View {
 struct DemoBadge: View {
     var body: some View {
         Text("DEMO").font(OS.Font.demo).tracking(OS.Font.captionTracking)
-            .padding(.horizontal, OS.Space.xs)
+            .padding(.horizontal, OS.Space.s)
             .padding(.vertical, OS.Space.xxs)
             .foregroundStyle(OS.Color.Status.renewingContrast)
-            .background {
-                RoundedRectangle(cornerRadius: OS.Radius.xs)
-                    .strokeBorder(OS.Color.Status.renewing, lineWidth: OS.Color.Stroke.standardWidth)
-            }
+            .omniGlass(.tinted(OS.Color.Status.renewing.opacity(0.18)), in: Capsule())
             .accessibilityLabel("演示模式")
+    }
+}
+
+struct HealthStatusPill: View {
+    let level: HealthLevel
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    var body: some View {
+        let style = HealthPresentation(level)
+        let tint = contrast == .increased ? style.contrastColor : style.color
+        Label(style.label, systemImage: style.symbol)
+            .font(OS.Font.headline)
+            .foregroundStyle(tint)
+            .padding(.horizontal, OS.Space.m)
+            .padding(.vertical, OS.Space.xs)
+            .omniGlass(.tinted(style.color.opacity(0.14)), in: Capsule())
     }
 }
 
@@ -132,49 +145,28 @@ struct WorkbenchCard<Content: View>: View {
     var interactive = false
     var accentGlow: Color? = nil
     @ViewBuilder let content: Content
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.colorSchemeContrast) private var contrast
-    @Environment(\.colorScheme) private var colorScheme
     @ViewState private var hovered = false
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: OS.Radius.l)
+        let shape = RoundedRectangle(cornerRadius: OS.Radius.l, style: .continuous)
         let elevated = interactive && hovered
+        let glassTint: Color = if let accentGlow {
+            accentGlow.opacity(elevated ? 0.22 : 0.14)
+        } else {
+            elevated ? OS.Color.Surface.cardHoverGlassTint : OS.Color.Surface.cardGlassTint
+        }
         content
             .padding(OS.Space.l)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background {
-                if reduceTransparency || contrast == .increased {
-                    shape.fill(Color(nsColor: .windowBackgroundColor))
-                } else {
-                    shape.fill(.ultraThinMaterial)
-                    shape.fill(elevated ? OS.Color.Surface.cardHover : OS.Color.Surface.card)
-                }
-            }
+            .omniGlass(.card(tint: glassTint), in: shape, interactive: interactive, legacyElevated: elevated)
             .overlay {
                 if let accentGlow {
                     shape.strokeBorder(accentGlow.opacity(0.45), lineWidth: 1)
                         .shadow(color: accentGlow.opacity(0.28), radius: OS.Space.s)
                         .allowsHitTesting(false)
-                } else {
-                    shape.strokeBorder(
-                        LinearGradient(
-                            colors: [
-                                contrast == .increased ? OS.Color.Stroke.highContrast : OS.Color.Stroke.glassHighlight,
-                                contrast == .increased ? OS.Color.Stroke.highContrast : OS.Color.Stroke.hairline,
-                            ],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        ),
-                        lineWidth: contrast == .increased ? 1 : OS.Color.Stroke.standardWidth
-                    )
-                    .allowsHitTesting(false)
                 }
             }
-            .shadow(color: colorScheme == .light ? .black.opacity(elevated ? 0.10 : 0.06) : .clear,
-                    radius: elevated ? OS.Space.m : OS.Space.s,
-                    y: elevated ? OS.Space.xs : OS.Space.xxs)
             .animation(reduceMotion ? nil : OS.Motion.hoverFade, value: hovered)
             .onHover { inside in
                 if interactive { hovered = inside }

@@ -104,7 +104,35 @@ final class RootStore {
     private var dismissed: Set<UUID> = []
     private var seenJobs: [UUID: RenewalJobState] = [:]
     var selectedDeviceID: UUID?
-    var selectedSection: WorkbenchSection = .overview
+    private var backHistory: [WorkbenchSection] = []
+    private var forwardHistory: [WorkbenchSection] = []
+    @ObservationIgnored private var isNavigatingHistory = false
+    var selectedSection: WorkbenchSection = .overview {
+        didSet {
+            guard !isNavigatingHistory, oldValue != selectedSection else { return }
+            backHistory.append(oldValue)
+            if backHistory.count > 32 { backHistory.removeFirst() }
+            forwardHistory.removeAll()
+        }
+    }
+    var canGoBack: Bool { !backHistory.isEmpty }
+    var canGoForward: Bool { !forwardHistory.isEmpty }
+
+    func goBack() {
+        guard let previous = backHistory.popLast() else { return }
+        isNavigatingHistory = true
+        forwardHistory.append(selectedSection)
+        selectedSection = previous
+        isNavigatingHistory = false
+    }
+
+    func goForward() {
+        guard let next = forwardHistory.popLast() else { return }
+        isNavigatingHistory = true
+        backHistory.append(selectedSection)
+        selectedSection = next
+        isNavigatingHistory = false
+    }
     var showDeveloperGuide = false
     @ObservationIgnored var showWorkbench: (() -> Void)?
 

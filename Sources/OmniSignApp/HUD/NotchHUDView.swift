@@ -8,6 +8,7 @@ struct NotchHUDView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var contrast
+    @Namespace private var hudGlass
     @ViewState private var expanded = false
     @ViewState private var peek = false
     @ViewState private var hoverTask: Task<Void, Never>?
@@ -22,10 +23,12 @@ struct NotchHUDView: View {
     var body: some View {
         CountdownTimeline(store: store, expiration: store.shortest(in: store.placements)?.expiration, seconds: !store.notices.isEmpty) { now in
             let notices = store.notices
-            VStack(spacing: OS.Space.xs) {
-                shell(now: now)
-                if !notices.isEmpty {
-                    NoticeStack(store: store, notices: notices, width: OS.Metric.hudWidth)
+            AdaptiveGlassContainer(spacing: OS.Space.s) {
+                VStack(spacing: OS.Space.xs) {
+                    shell(now: now)
+                    if !notices.isEmpty {
+                        NoticeStack(store: store, notices: notices, width: OS.Metric.hudWidth)
+                    }
                 }
             }
             .onChange(of: notices.first?.id) { _, _ in considerAutomaticExpansion(notices) }
@@ -49,13 +52,7 @@ struct NotchHUDView: View {
         let height = expanded
             ? (notch.physical ? restingHeight + OS.Metric.notchContent : OS.Metric.fallbackContent)
             : restingHeight + (peek ? (notch.physical ? OS.Metric.peekHeight : OS.Space.xxs) : 0)
-        return ZStack(alignment: .top) {
-            if expanded {
-                VisualEffectView(material: .hudWindow)
-                    .overlay(reduceTransparency ? OS.Color.Surface.opaqueHUD : OS.Color.Surface.hudExpanded)
-            } else {
-                reduceTransparency ? OS.Color.Surface.opaqueHUD : OS.Color.Surface.hud
-            }
+        let core = ZStack(alignment: .top) {
             if expanded {
                 VStack(spacing: 0) {
                     if notch.physical { Color.clear.frame(height: restingHeight) }
@@ -79,24 +76,60 @@ struct NotchHUDView: View {
             }
         }
         .frame(width: width, height: height)
-        .clipShape(shape)
-        .overlay {
-            shape.strokeBorderIfPossible(contrast == .increased ? OS.Color.Text.onHUDSecondary : OS.Color.Stroke.hudEdge)
-                .allowsHitTesting(false)
-        }
-        .overlay(alignment: .bottom) {
-            if store.breathingGlowEnabled {
-                BreathingGlow(level: level, active: controller.visible) { color, opacity, blur in
-                    Capsule()
-                        .fill(color.opacity(opacity))
-                        .frame(width: width - 2 * OS.Space.xxl, height: OS.Space.xxs)
-                        .shadow(color: color.opacity(opacity), radius: blur, y: OS.Space.xs)
+
+        return shellSurface(core, shape: shape)
+            .overlay(alignment: .bottom) {
+                if store.breathingGlowEnabled {
+                    BreathingGlow(level: level, active: controller.visible) { color, opacity, blur in
+                        Capsule()
+                            .fill(color.opacity(opacity))
+                            .frame(width: width - 2 * OS.Space.xxl, height: OS.Space.xxs)
+                            .shadow(color: color.opacity(opacity), radius: blur, y: OS.Space.xs)
+                    }
+                    .allowsHitTesting(false)
                 }
-                .allowsHitTesting(false)
             }
+            .foregroundStyle(OS.Color.Text.onHUD)
+            .hudHitArea()
+    }
+
+    @ViewBuilder
+    private func shellSurface<Content: View>(_ content: Content, shape: HUDOutline) -> some View {
+        let useOpaque = reduceTransparency || contrast == .increased
+        let mergePhysicalNotch = notch.physical && !expanded
+        if useOpaque || mergePhysicalNotch {
+            content
+                .background(useOpaque ? OS.Color.Surface.opaqueHUD : OS.Color.Surface.hud, in: shape)
+                .clipShape(shape)
+                .overlay {
+                    shape.strokeBorderIfPossible(contrast == .increased ? OS.Color.Text.onHUDSecondary : OS.Color.Stroke.hudEdge)
+                        .allowsHitTesting(false)
+                }
+                .omniGlassID("notch-shell", in: hudGlass)
+        } else if #available(macOS 26.0, iOS 26.0, *) {
+            let tint = expanded ? OS.Color.Surface.hudExpandedGlassTint : OS.Color.Surface.hudGlassTint
+            let glass = expanded ? Glass.regular.tint(tint) : Glass.regular.tint(tint).interactive()
+            content
+                .glassEffect(glass, in: shape)
+                .glassEffectID("notch-shell", in: hudGlass)
+                .glassEffectTransition(.matchedGeometry)
+        } else {
+            content
+                .background {
+                    if expanded {
+                        VisualEffectView(material: .hudWindow, state: .active)
+                            .overlay(OS.Color.Surface.hudExpanded)
+                    } else {
+                        VisualEffectView(material: .hudWindow, state: .active)
+                            .overlay(OS.Color.Surface.hud)
+                    }
+                }
+                .clipShape(shape)
+                .overlay {
+                    shape.strokeBorderIfPossible(OS.Color.Stroke.hudEdge)
+                        .allowsHitTesting(false)
+                }
         }
-        .foregroundStyle(OS.Color.Text.onHUD)
-        .hudHitArea()
     }
 
     private func restingContent(now: Date) -> some View {
@@ -160,9 +193,11 @@ struct NotchHUDView: View {
             }
 
             if !store.devices.isEmpty {
-                HStack(spacing: OS.Space.s) {
-                    ForEach(store.devices.prefix(OS.Metric.maxGlyphs)) { device in
-                        chip(device, now: now)
+                AdaptiveGlassContainer(spacing: OS.Space.s) {
+                    HStack(spacing: OS.Space.s) {
+                        ForEach(store.devices.prefix(OS.Metric.maxGlyphs)) { device in
+                            chip(device, now: now)
+                        }
                     }
                 }
             }
@@ -184,13 +219,16 @@ struct NotchHUDView: View {
                     .lineLimit(1)
             }
             Spacer(minLength: 0)
-            HStack {
-                Button(store.running.isEmpty ? "立即续签" : "续签中…", systemImage: "arrow.clockwise") { store.renewAll() }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(!store.canRenew || !store.running.isEmpty || store.snapshot.apps.isEmpty)
-                Spacer()
-                Button("打开主控台") { store.openWorkbench() }
-                    .keyboardShortcut("o", modifiers: .command)
+            AdaptiveGlassContainer(spacing: OS.Space.s) {
+                HStack {
+                    Button(store.running.isEmpty ? "立即续签" : "续签中…", systemImage: "arrow.clockwise") { store.renewAll() }
+                        .omniGlassButton(prominent: true)
+                        .disabled(!store.canRenew || !store.running.isEmpty || store.snapshot.apps.isEmpty)
+                    Spacer()
+                    Button("打开主控台") { store.openWorkbench() }
+                        .omniGlassButton()
+                        .keyboardShortcut("o", modifiers: .command)
+                }
             }
             .controlSize(.small)
             .layoutPriority(1)
@@ -270,11 +308,11 @@ private struct HUDOutline: Shape {
     }
 
     func path(in rect: CGRect) -> Path {
-        if !physical { return RoundedRectangle(cornerRadius: radius).path(in: rect) }
+        if !physical { return RoundedRectangle(cornerRadius: radius, style: .continuous).path(in: rect) }
         let shoulder = OS.Metric.notchShoulder
         let body = CGRect(x: rect.minX + shoulder, y: rect.minY,
                           width: rect.width - 2 * shoulder, height: rect.height)
-        var path = UnevenRoundedRectangle(bottomLeadingRadius: radius, bottomTrailingRadius: radius).path(in: body)
+        var path = UnevenRoundedRectangle(bottomLeadingRadius: radius, bottomTrailingRadius: radius, style: .continuous).path(in: body)
         path.move(to: CGPoint(x: rect.minX, y: rect.minY))
         path.addQuadCurve(to: CGPoint(x: body.minX, y: rect.minY + shoulder),
                           control: CGPoint(x: body.minX, y: rect.minY))
@@ -303,6 +341,7 @@ private struct HUDDeviceChip: View {
 
     var body: some View {
         let radius = OS.Radius.concentric(outer: OS.Radius.xl, padding: OS.Space.m)
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         Button(action: action) {
             VStack(alignment: .leading, spacing: OS.Space.xxs) {
                 HStack(spacing: OS.Space.xs) {
@@ -317,15 +356,9 @@ private struct HUDDeviceChip: View {
             .font(OS.Font.hudCaption).monospacedDigit()
             .padding(.horizontal, OS.Space.s)
             .frame(maxWidth: .infinity, minHeight: OS.Metric.chipHeight, alignment: .leading)
-            .background(hovered ? OS.Color.Surface.chipHover : OS.Color.Surface.chip,
-                        in: RoundedRectangle(cornerRadius: radius))
-            .overlay {
-                RoundedRectangle(cornerRadius: radius)
-                    .strokeBorder(hovered ? OS.Color.Stroke.hudEdge.opacity(2) : .clear,
-                                  lineWidth: OS.Color.Stroke.standardWidth)
-                    .allowsHitTesting(false)
-            }
-            .contentShape(Rectangle())
+            .omniGlass(.hud(tint: hovered ? OS.Color.Surface.chipHover : OS.Color.Surface.chip),
+                       in: shape, interactive: true)
+            .contentShape(shape)
         }
         .buttonStyle(TactileButtonStyle())
         .animation(reduceMotion ? nil : OS.Motion.hoverFade, value: hovered)

@@ -5,6 +5,7 @@ struct EdgePillHUDView: View {
     let store: RootStore
     let controller: HUDPanelController
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Namespace private var edgeGlass
     @ViewState private var selected: UUID?
     @ViewState private var hovering: UUID?
     @ViewState private var hoverTask: Task<Void, Never>?
@@ -13,13 +14,15 @@ struct EdgePillHUDView: View {
     var body: some View {
         CountdownTimeline(store: store, expiration: store.shortest(in: store.placements)?.expiration, seconds: !store.notices.isEmpty) { now in
             let pillView = pill(now: now)
-            switch controller.displayedEdge {
-            case .left:
-                HStack(spacing: OS.Space.s) { pillView; accessory(now: now) }
-            case .right:
-                HStack(spacing: OS.Space.s) { accessory(now: now); pillView }
-            case .top:
-                VStack(spacing: OS.Space.s) { pillView; accessory(now: now) }
+            AdaptiveGlassContainer(spacing: OS.Space.s) {
+                switch controller.displayedEdge {
+                case .left:
+                    HStack(spacing: OS.Space.s) { pillView; accessory(now: now) }
+                case .right:
+                    HStack(spacing: OS.Space.s) { accessory(now: now); pillView }
+                case .top:
+                    VStack(spacing: OS.Space.s) { pillView; accessory(now: now) }
+                }
             }
         }
         .onChange(of: store.isDemoMode) { selected = nil; hovering = nil }
@@ -52,11 +55,8 @@ struct EdgePillHUDView: View {
         .frame(width: top ? controller.pillLength : OS.Metric.edgeThickness,
                height: top ? OS.Metric.edgeThickness : controller.pillLength)
         .foregroundStyle(OS.Color.Text.onHUD)
-        .background { VisualEffectView(material: .hudWindow).clipShape(shape) }
-        .overlay {
-            shape.strokeBorder(OS.Color.Stroke.hudEdge, lineWidth: OS.Color.Stroke.standardWidth)
-                .allowsHitTesting(false)
-        }
+        .omniGlass(.hud(tint: OS.Color.Surface.hudGlassTint), in: shape, interactive: true)
+        .omniGlassID("edge-pill", in: edgeGlass)
         .overlay {
             if store.breathingGlowEnabled {
                 BreathingGlow(level: store.health(at: now), active: controller.visible) { color, opacity, blur in
@@ -72,7 +72,6 @@ struct EdgePillHUDView: View {
                     .allowsHitTesting(false)
             }
         }
-        .shadow(color: .black.opacity(OS.Metric.shadowOpacity), radius: OS.Metric.shadowRadius, y: OS.Metric.shadowY)
         .contentShape(shape)
         .hudHitArea()
         .simultaneousGesture(TapGesture(count: 2).onEnded { store.openWorkbench() })
@@ -144,12 +143,12 @@ struct EdgePillHUDView: View {
                     let entries = store.placements(for: device)
                     Text("\(device.marketingName) · \(Formatting.countdown(store.shortest(in: entries)?.remaining(at: now))) · \(entries.count) 个 App")
                         .font(OS.Font.hudCaption).monospacedDigit().lineLimit(1)
-                        .padding(OS.Space.s)
-                        .background {
-                            VisualEffectView(material: .hudWindow)
-                                .clipShape(RoundedRectangle(cornerRadius: OS.Radius.m))
-                        }
+                        .padding(.horizontal, OS.Space.m)
+                        .padding(.vertical, OS.Space.s)
                         .foregroundStyle(OS.Color.Text.onHUD)
+                        .omniGlass(.hud(tint: OS.Color.Surface.hudExpandedGlassTint), in: Capsule())
+                        .omniGlassID("edge-accessory", in: edgeGlass)
+                        .omniGlassMatchedTransition()
                         .allowsHitTesting(false)
                 }
                 if !store.notices.isEmpty {
@@ -161,6 +160,7 @@ struct EdgePillHUDView: View {
 
     private func details(_ device: ManagedDevice, now: Date) -> some View {
         let entries = store.placements(for: device)
+        let cardShape = RoundedRectangle(cornerRadius: OS.Radius.l, style: .continuous)
         return VStack(alignment: .leading, spacing: OS.Space.s) {
             HStack {
                 Label(device.name, systemImage: device.platform.symbol).font(OS.Font.hudTitle)
@@ -182,6 +182,8 @@ struct EdgePillHUDView: View {
                         Spacer()
                         if device.platform != .watch {
                             Button("续签") { store.renew(appID: entry.app.id, deviceID: device.id) }
+                                .omniGlassButton()
+                                .controlSize(.small)
                                 .disabled(!store.canRenew || entry.job?.isActive == true)
                         }
                     }
@@ -189,12 +191,15 @@ struct EdgePillHUDView: View {
             }
             .frame(maxHeight: OS.Metric.toastMaxHeight)
             Button("打开主控台") { store.openWorkbench(.devices, device: device.id) }
+                .omniGlassButton()
+                .controlSize(.small)
         }
         .padding(OS.Space.m)
         .frame(width: OS.Metric.edgeDetail)
         .foregroundStyle(OS.Color.Text.onHUD)
-        .background { VisualEffectView(material: .popover) }
-        .clipShape(RoundedRectangle(cornerRadius: OS.Radius.l))
+        .omniGlass(.hud(tint: OS.Color.Surface.hudExpandedGlassTint), in: cardShape)
+        .omniGlassID("edge-accessory", in: edgeGlass)
+        .omniGlassMatchedTransition()
         .hudHitArea()
     }
 }

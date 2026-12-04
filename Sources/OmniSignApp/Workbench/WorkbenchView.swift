@@ -3,57 +3,132 @@ import SwiftUI
 struct WorkbenchView: View {
     @Bindable var store: RootStore
     @AppStorage("finishedOnboarding") private var finishedOnboarding = false
+    @AppStorage("workbenchSidebarWidth") private var sidebarWidth: Double = Double(OS.Metric.sidebar)
+    @ViewState private var columnVisibility: NavigationSplitViewVisibility = .all
     @ViewState private var showOnboarding = false
     @ViewState private var search = ""
-    @ViewState private var searchVisible = false
-    @FocusState private var searchFocused: Bool
 
     private var selection: Binding<WorkbenchSection?> {
         Binding(get: { store.selectedSection }, set: { if let value = $0 { store.selectedSection = value } })
     }
 
+    private var clampedSidebarWidth: CGFloat {
+        min(max(sidebarWidth, OS.Metric.sidebarMin), OS.Metric.sidebarMax)
+    }
+
     var body: some View {
-        NavigationSplitView {
-            VStack(spacing: OS.Space.s) {
-                List(selection: selection) {
-                    ForEach(WorkbenchSection.allCases) { section in
-                        HStack {
-                            Label(section.title, systemImage: section.symbol)
-                            if let badge = badge(for: section), badge.count > 0 {
-                                Spacer()
-                                Text(badge.count, format: .number)
-                                    .font(OS.Font.mono)
-                                    .foregroundStyle(badge.color)
-                            }
-                        }
-                        .tag(section)
-                    }
+        NavigationSplitView(columnVisibility: $columnVisibility) {
+            sidebarContent
+                .onGeometryChange(for: CGFloat.self) { proxy in
+                    proxy.size.width
+                } action: { newWidth in
+                    guard newWidth >= OS.Metric.sidebarMin,
+                          newWidth <= OS.Metric.sidebarMax,
+                          abs(sidebarWidth - newWidth) > 0.5 else { return }
+                    sidebarWidth = newWidth
                 }
-                .listStyle(.sidebar)
-                CountdownTimeline(store: store, expiration: store.shortest(in: store.placements)?.expiration) { now in
+                .navigationSplitViewColumnWidth(
+                    min: OS.Metric.sidebarMin,
+                    ideal: clampedSidebarWidth,
+                    max: OS.Metric.sidebarMax
+                )
+        } detail: {
+            NavigationStack {
+                detailContent
+                    .navigationTitle(store.selectedSection.title)
+                    .navigationSubtitle(navigationSubtitle)
+                    .toolbar {
+                        workbenchToolbar
+                    }
+            }
+        }
+        .searchable(text: $search, placement: .toolbar, prompt: "搜索 App、Bundle ID 或设备")
+        .onChange(of: search) { _, query in
+            guard !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                  ![.devices, .logs].contains(store.selectedSection) else { return }
+            store.selectedSection = .devices
+        }
+        .frame(minWidth: OS.Metric.minimumWidth, minHeight: OS.Metric.minimumHeight)
+        .font(OS.Font.body)
+        .onAppear {
+            showOnboarding = !finishedOnboarding && !store.isDemoMode
+        }
+        .sheet(isPresented: $showOnboarding, onDismiss: { finishedOnboarding = true }) {
+            OnboardingView(store: store) { showOnboarding = false }
+        }
+        .sheet(isPresented: $store.showDeveloperGuide) {
+            DeveloperModeGuide { store.showDeveloperGuide = false }
+        }
+    }
+
+    @ViewBuilder
+    private var sidebarContent: some View {
+        let list = List(selection: selection) {
+            Section("工作区") {
+                ForEach([WorkbenchSection.overview, .devices, .logs, .doctor]) { section in
+                    sidebarRow(for: section)
+                }
+            }
+            Section("系统") {
+                sidebarRow(for: .settings)
+            }
+        }
+        .listStyle(.sidebar)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            CountdownTimeline(store: store, expiration: store.shortest(in: store.placements)?.expiration) { now in
+                AdaptiveGlassContainer {
                     WorkbenchCard {
                         VStack(alignment: .leading, spacing: OS.Space.xs) {
                             HealthLabel(level: store.health(at: now))
                             Text("下次检查 \(Formatting.clock(store.snapshot.nextEvaluationAt))")
-                                .font(OS.Font.caption).foregroundStyle(.secondary).monospacedDigit()
+                                .font(OS.Font.caption)
+                                .foregroundStyle(.secondary)
+                                .monospacedDigit()
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .padding([.horizontal, .bottom], OS.Space.m)
                 }
+                .padding([.horizontal, .bottom], OS.Space.m)
+                .padding(.top, OS.Space.xs)
             }
-            .navigationSplitViewColumnWidth(min: OS.Metric.sidebarMin, ideal: OS.Metric.sidebar,
-                                            max: OS.Metric.sidebarMax)
-            .background { VisualEffectView(material: .sidebar) }
-        } detail: {
+        }
+
+        // On macOS 26+ let NavigationSplitView supply the native floating Liquid Glass sidebar.
+        // On macOS 14–15 fall back to CodexBar-style edge-to-edge NSVisualEffectView sidebar chrome.
+        if #available(macOS 26.0, iOS 26.0, *) {
+            list
+        } else {
+            list
+                .scrollContentBackground(.hidden)
+                .background {
+                    VisualEffectView(material: .sidebar, state: .followsWindowActiveState)
+                        .ignoresSafeArea()
+                }
+        }
+    }
+
+    private func sidebarRow(for section: WorkbenchSection) -> some View {
+        HStack(spacing: OS.Space.s) {
+            SidebarIconChip(systemImage: section.symbol, color: section.iconColor)
+            Text(section.title)
+        }
+        .badge(badgeCount(for: section))
+        .tag(section)
+    }
+
+    @ViewBuilder
+    private var detailContent: some View {
+        let content: some View = Group {
             if store.selectedSection == .settings {
                 SettingsView(store: store)
-                    .background { VisualEffectView(material: .underWindowBackground) }
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: OS.Space.xxl) {
-                        Text(store.selectedSection.title).font(OS.Font.largeTitle)
-                            .accessibilityAddTraits(.isHeader)
+                        if #unavailable(macOS 26.0) {
+                            Text(store.selectedSection.title)
+                                .font(OS.Font.largeTitle)
+                                .accessibilityAddTraits(.isHeader)
+                        }
                         switch store.selectedSection {
                         case .overview: OverviewView(store: store)
                         case .devices: DevicesAppsView(store: store, search: search)
@@ -66,48 +141,111 @@ struct WorkbenchView: View {
                     .padding(OS.Space.xxxl)
                     .frame(maxWidth: .infinity)
                 }
-                .background { VisualEffectView(material: .underWindowBackground) }
+                .omniScrollEdgeEffect()
             }
         }
-        .frame(minWidth: OS.Metric.minimumWidth, minHeight: OS.Metric.minimumHeight)
-        .font(OS.Font.body)
-        .toolbar {
-            ToolbarItemGroup {
-                Button("全部续签", systemImage: "arrow.clockwise") { store.renewAll() }
-                    .keyboardShortcut("r", modifiers: .command)
-                    .disabled(!store.canRenew || store.snapshot.apps.isEmpty)
-                if searchVisible {
-                    TextField("搜索 App 或设备", text: $search)
-                        .focused($searchFocused)
-                        .onExitCommand { searchVisible = false; search = "" }
-                        .frame(minWidth: OS.Metric.sidebar)
+
+        if #available(macOS 26.0, iOS 26.0, *) {
+            content
+        } else {
+            content
+                .background {
+                    VisualEffectView(material: .windowBackground, state: .followsWindowActiveState)
+                        .ignoresSafeArea()
                 }
-                Button("搜索", systemImage: "magnifyingglass") {
-                    if ![.devices, .logs].contains(store.selectedSection) { store.selectedSection = .devices }
-                    searchVisible = true
-                    searchFocused = true
-                }
-                .keyboardShortcut("f", modifiers: .command)
-                if store.isDemoMode { DemoBadge() }
-                if store.isReadOnly { Label("只读", systemImage: "lock") }
-            }
-        }
-        .onAppear {
-            showOnboarding = !finishedOnboarding && !store.isDemoMode
-        }
-        .sheet(isPresented: $showOnboarding, onDismiss: { finishedOnboarding = true }) {
-            OnboardingView(store: store) { showOnboarding = false }
-        }
-        .sheet(isPresented: $store.showDeveloperGuide) {
-            DeveloperModeGuide { store.showDeveloperGuide = false }
         }
     }
 
-    private func badge(for section: WorkbenchSection) -> (count: Int, color: Color)? {
+    @ToolbarContentBuilder
+    private var workbenchToolbar: some ToolbarContent {
+        ToolbarItem(placement: .navigation) {
+            WorkbenchHistoryButtons(store: store)
+        }
+
+        if store.isDemoMode || store.isReadOnly {
+            ToolbarItemGroup(placement: .status) {
+                if store.isDemoMode { DemoBadge() }
+                if store.isReadOnly {
+                    Label("只读", systemImage: "lock")
+                        .font(OS.Font.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+
+        if #available(macOS 26.0, iOS 26.0, *) {
+            ToolbarSpacer(.fixed)
+        }
+
+        ToolbarItemGroup(placement: .primaryAction) {
+            Button("扫描设备", systemImage: "antenna.radiowaves.left.and.right") {
+                store.scan()
+            }
+            .disabled(store.isScanning || store.isSwitching)
+            .help("扫描无线及有线已配对设备")
+
+            Button("全部续签", systemImage: "arrow.clockwise") {
+                store.renewAll()
+            }
+            .keyboardShortcut("r", modifiers: .command)
+            .disabled(!store.canRenew || store.snapshot.apps.isEmpty)
+            .help("立即续签全部托管 App")
+        }
+    }
+
+    private var navigationSubtitle: String {
+        let status = HealthPresentation(store.health(at: store.now)).label
+        var parts = [status, "\(store.devices.count) 台设备", "\(store.snapshot.apps.count) 个 App"]
+        if store.isDemoMode { parts.append("DEMO") }
+        return parts.joined(separator: " · ")
+    }
+
+    private func badgeCount(for section: WorkbenchSection) -> Int {
         switch section {
-        case .logs: (store.running.count, OS.Color.Status.renewing)
-        case .doctor: (store.diagnostics.count(where: { $0.status == .fail }), OS.Color.Status.urgent)
-        default: nil
+        case .logs: store.running.count
+        case .doctor: store.diagnostics.count(where: { $0.status == .fail })
+        default: 0
+        }
+    }
+}
+
+private struct WorkbenchHistoryButtons: View {
+    let store: RootStore
+
+    var body: some View {
+        ControlGroup {
+            Button {
+                store.goBack()
+            } label: {
+                Label("返回", systemImage: "chevron.backward")
+            }
+            .disabled(!store.canGoBack)
+            .keyboardShortcut("[", modifiers: .command)
+            .help("返回")
+
+            Button {
+                store.goForward()
+            } label: {
+                Label("前进", systemImage: "chevron.forward")
+            }
+            .disabled(!store.canGoForward)
+            .keyboardShortcut("]", modifiers: .command)
+            .help("前进")
+        }
+        .controlGroupStyle(.navigation)
+        .labelStyle(.iconOnly)
+        .fixedSize()
+    }
+}
+
+private extension WorkbenchSection {
+    var iconColor: Color {
+        switch self {
+        case .overview: OS.Color.Platform.iPhone
+        case .devices: OS.Color.Platform.iPad
+        case .logs: OS.Color.Status.renewing
+        case .doctor: OS.Color.Status.healthy
+        case .settings: .gray
         }
     }
 }
@@ -116,10 +254,25 @@ private struct OnboardingView: View {
     let store: RootStore
     let finish: () -> Void
     @ViewState private var step = 0
+    @Namespace private var stepGlass
+
+    private let titles = ["欢迎使用 OmniSign", "检查开发环境", "选择 HUD 样式"]
 
     var body: some View {
         VStack(alignment: .leading, spacing: OS.Space.xl) {
-            Text(["欢迎使用 OmniSign", "检查开发环境", "选择 HUD 样式"][step])
+            AdaptiveGlassContainer(spacing: OS.Space.s) {
+                HStack(spacing: OS.Space.s) {
+                    ForEach(titles.indices, id: \.self) { index in
+                        let active = index == step
+                        Capsule()
+                            .fill(active ? OS.Color.accent : OS.Color.Surface.inset)
+                            .frame(width: active ? 28 : 10, height: 6)
+                            .omniGlassID("onboarding-step-\(index)", in: stepGlass)
+                    }
+                }
+                .animation(OS.Motion.content, value: step)
+            }
+            Text(titles[step])
                 .font(OS.Font.largeTitle)
             switch step {
             case 0:
@@ -131,23 +284,34 @@ private struct OnboardingView: View {
                     Label(check.title + " · " + check.detail,
                           systemImage: check.status == .pass ? "checkmark.circle.fill" : "exclamationmark.circle")
                 }
-                HStack {
-                    Button("按指引修复") { store.selectedSection = .doctor; finish() }
-                    Button("先看看演示") { store.switchDemo(true); step = 2 }
+                AdaptiveGlassContainer(spacing: OS.Space.s) {
+                    HStack(spacing: OS.Space.s) {
+                        Button("按指引修复") { store.selectedSection = .doctor; finish() }
+                            .omniGlassButton()
+                        Button("先看看演示") { store.switchDemo(true); step = 2 }
+                            .omniGlassButton()
+                    }
                 }
             default:
                 HUDModePicker(store: store)
             }
             Divider()
             Text("OmniSign 使用 Apple 官方工具链与免费开发者账号，遵循 Apple 的签名机制。")
-                .font(OS.Font.caption).foregroundStyle(.secondary)
-            HStack {
-                if step > 0 { Button("上一步") { step -= 1 } }
-                Spacer()
-                Button(step == 2 ? "开始使用" : "继续") {
-                    if step == 2 { finish() } else { step += 1 }
+                .font(OS.Font.caption)
+                .foregroundStyle(.secondary)
+            AdaptiveGlassContainer(spacing: OS.Space.s) {
+                HStack {
+                    if step > 0 {
+                        Button("上一步") { step -= 1 }
+                            .omniGlassButton()
+                    }
+                    Spacer()
+                    Button(step == 2 ? "开始使用" : "继续") {
+                        if step == 2 { finish() } else { step += 1 }
+                    }
+                    .omniGlassButton(prominent: true)
+                    .keyboardShortcut(.defaultAction)
                 }
-                .keyboardShortcut(.defaultAction)
             }
         }
         .padding(OS.Space.xxxl)
