@@ -46,7 +46,7 @@
 
 ## Highlights
 
-- **Pure Native macOS Craft**: Built with Swift 6, SwiftUI, and AppKit — zero Electron overhead, runs silently as a menu bar utility (`LSUIElement`), and never steals focus from your active app.
+- **Pure Native macOS Craft**: Built with Swift 6, SwiftUI, and AppKit — featuring macOS 26 Liquid Glass materials (with seamless fallback on macOS 14–15), zero Electron overhead, silent menu bar execution (`LSUIElement`), and zero focus stealing.
 - **Glanceable Status HUD**: Inspired by `agent-hud-open` and Apple Fluid Interfaces, featuring both a **MacBook Notch HUD** and a **dockable Edge Pill HUD** whose breathing glow surfaces your shortest expiry countdown at a glance.
 - **Resilient Background Engine**: Wraps `xcodebuild -allowProvisioningUpdates`, `codesign`, `security cms -D`, and `xcrun devicectl` with 6-stage progress tracking, per-device serialization, exponential backoff retry, and automatic reconnect resume.
 - **First-Class Demo Mode (`--demo`)**: Try the entire experience with zero Xcode or physical devices — powered by a 60× accelerated clock, 3 simulated devices (iPhone 16 Pro, iPad Pro M4, Apple Watch Ultra 2), 5 health states, and scripted failure recovery.
@@ -61,6 +61,33 @@
 | **Notch HUD**<br/><sub>MacBook Notch / Top Island</sub> | Wraps seamlessly around the physical notch (auto-falls back to a sleek top pill on external displays) | Idle state shows only a **breathing glow + shortest countdown**; hovering 150 ms smoothly expands with a critically-damped spring into device chips, live renewal progress, one-click renew, and swipe-to-dismiss notice cards |
 | **Edge HUD Pill**<br/><sub>Dockable Screen-Edge Capsule</sub> | Lightweight floating capsule snapped to the left, right, or top screen edge | Device icons sit inside live circular expiry rings; dragging supports **rubber-banding + velocity-projected edge snapping**; hovering across adjacent device rings updates summaries with zero subsequent delay |
 | **Main Workbench**<br/><sub>Native Translucent Console</sub> | Full management, inspection, and diagnostics window | Five sections: **Overview** (live architecture topology & 3/4 quota gauge), **Devices & Apps** (with `.mobileprovision` inspector), **Renewal Logs**, **Environment Doctor**, and **Settings** |
+
+### Interface Showcase
+
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <img src="./docs/assets/ui-notch-hud.png" alt="OmniSign MacBook Notch HUD with breathing underglow, device chips, live 6-stage progress, and swipeable notice card" width="100%"/><br/>
+      <sub><strong>Notch HUD</strong> — Wraps the physical MacBook notch with breathing status glow, live stage dots, device slot chips, and actionable notice cards.</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="./docs/assets/ui-edge-pill.png" alt="OmniSign Edge HUD Pill docked to screen edge with circular countdown rings and floating device popover" width="100%"/><br/>
+      <sub><strong>Edge HUD Pill</strong> — Dockable screen-edge capsule with circular expiry rings, instant device popover, and inline renewal progress.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <img src="./docs/assets/ui-workbench-overview.png" alt="OmniSign Main Workbench Overview with Liquid Glass sidebar, architecture topology, 3/4 App ID quota gauge, and upcoming expirations" width="100%"/><br/>
+      <sub><strong>Main Workbench · Overview</strong> — Live Mac-to-device topology, 7-day App ID 3/4 quota gauge, and upcoming expiration queue.</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="./docs/assets/ui-workbench-devices.png" alt="OmniSign Main Workbench Devices and Apps view with per-device slot counters, countdown rings, and Provisioning Profile Inspector" width="100%"/><br/>
+      <sub><strong>Main Workbench · Devices &amp; Inspector</strong> — Per-device <code>X / 3</code> active app slots, companion watch tracking, and <code>.mobileprovision</code> inspector.</sub>
+    </td>
+  </tr>
+</table>
+
+> *UI illustrations depict OmniSign's three native Liquid Glass surfaces populated with the built-in `--demo` scenario (iPhone 16 Pro, iPad Pro M4, and Apple Watch Ultra 2). Click any image to view full resolution.*
 
 ### Unified Health & Breathing Glow Semantics
 
@@ -168,7 +195,7 @@ OmniSign/
 ├── DESIGN.md                          # Three-surface UI spec, spring physics, tokens & accessibility
 ├── Resources/Info.plist               # LSUIElement menu bar app & local network usage metadata
 ├── Scripts/bundle.sh                  # Release build, .app bundle assembly & ad-hoc codesign script
-├── docs/assets/                       # Adaptive dark/light Hero SVGs + LaTeX/TikZ pipeline sources & SVGs
+├── docs/assets/                       # Adaptive dark/light Hero SVGs, UI showcase mockups & LaTeX/TikZ pipeline diagrams
 ├── Sources/
 │   ├── OmniSignCore/                  # Pure Swift 6 core library (zero AppKit / SwiftUI imports)
 │   │   ├── Models/                    # Device, SignedApp, Profile, Job, Error, HealthLevel & Snapshot types

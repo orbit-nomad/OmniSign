@@ -46,7 +46,7 @@
 
 ## 核心亮点
 
-- **纯原生 macOS 质感**：使用 Swift 6 + SwiftUI + AppKit 构建，无 Electron 开销，作为菜单栏常驻应用运行（`LSUIElement`），不占用 Dock 空间、不打断当前窗口焦点。
+- **纯原生 macOS 质感**：使用 Swift 6 + SwiftUI + AppKit 构建，适配 macOS 26 Liquid Glass 材质（macOS 14–15 自动平滑回退），无 Electron 开销，作为菜单栏常驻应用运行（`LSUIElement`），不占用 Dock 空间、不打断当前窗口焦点。
 - **一眼即知的状态 HUD**：灵感源自 `agent-hud-open` 与 Apple Fluid Interfaces——支持 **MacBook 刘海吸附（Notch HUD）** 与 **屏幕边缘悬浮胶囊（Edge Pill）**，状态呼吸光让你无需打开主窗口即可掌握最紧迫的签名倒计时。
 - **高可靠后台续签引擎**：封装 `xcodebuild -allowProvisioningUpdates`、`codesign`、`security cms -D` 与 `xcrun devicectl`，具备 6 阶段进度追踪、单设备串行锁、全局并发限流、指数退避重试与设备重连自动恢复。
 - **第一等公民 Demo 模式（`--demo`）**：无需安装 Xcode 或连接真机，内置 60× 加速时钟与 3 台模拟设备（iPhone 16 Pro / iPad Pro M4 / Apple Watch Ultra 2），开箱即可体验 5 种健康态、6 阶段续签进度与失败自动恢复。
@@ -61,6 +61,33 @@
 | **Notch HUD**<br/><sub>刘海吸附模式</sub> | 无缝贴合 MacBook 物理刘海（外接屏自动降级顶部胶囊） | 静止态仅呈现**呼吸状态光 + 最短倒计时**；悬停 150ms 以临界阻尼弹簧丝滑展开快捷面板，支持一键续签与可向上拖拽关闭的提示卡片 |
 | **Edge HUD Pill**<br/><sub>屏幕边缘悬浮胶囊</sub> | 吸附于屏幕左 / 右 / 上边缘的轻量悬浮胶囊 | 设备图标嵌于环形有效期进度条内；拖拽支持**橡皮筋阻尼 + 速度投射吸附**；相邻设备环连续悬停 0ms 瞬时切换摘要 |
 | **Main Workbench**<br/><sub>macOS 原生主控台</sub> | 面向完整管理与诊断的毛玻璃分栏工作台 | 五大区块：**总览拓扑**（含 3/4 配额圆环）、**设备与应用**（含 `.mobileprovision` 检查器）、**续签日志**、**Environment Doctor 环境自检**、**策略设置** |
+
+### 界面示意图
+
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <img src="./docs/assets/ui-notch-hud.png" alt="OmniSign MacBook Notch HUD 示意图：刘海融合展开面板、底部呼吸光、设备筹码与可拖拽提示卡片" width="100%"/><br/>
+      <sub><strong>Notch HUD（刘海吸附）</strong> — 无缝贴合 MacBook 物理刘海，呈现底部状态呼吸光、设备槽位筹码、6 阶段实时进度点与可操作提示卡片。</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="./docs/assets/ui-edge-pill.png" alt="OmniSign Edge HUD Pill 示意图：屏幕边缘悬浮胶囊、设备环形倒计时与展开详情浮窗" width="100%"/><br/>
+      <sub><strong>Edge HUD Pill（边缘悬浮胶囊）</strong> — 吸附于屏幕边缘的胶囊式设备环，点击或悬停即弹出设备应用列表与一键续签操作。</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <img src="./docs/assets/ui-workbench-overview.png" alt="OmniSign 主控台总览视图示意图：Liquid Glass 侧边栏、三段式拓扑流、3/4 App ID 配额圆环与即将过期列表" width="100%"/><br/>
+      <sub><strong>主控台 · 总览（Overview）</strong> — 实时 Mac 到设备拓扑流、7 天 App ID 3/4 配额圆环仪表与即将过期应用队列。</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="./docs/assets/ui-workbench-devices.png" alt="OmniSign 主控台设备与应用视图示意图：设备卡片、槽位配额、倒计时环与右侧描述文件检查器" width="100%"/><br/>
+      <sub><strong>主控台 · 设备与描述文件检查器</strong> — 实时展示每台设备 <code>X / 3</code> 活跃槽位、Apple Watch 伴随关系与右侧 <code>.mobileprovision</code> 检查器。</sub>
+    </td>
+  </tr>
+</table>
+
+> *以上 UI 示意图展示 OmniSign 基于 Liquid Glass 设计的三表面交互形态（数据对应内置 `--demo` 演示场景：iPhone 16 Pro、iPad Pro M4 与 Apple Watch Ultra 2）。点击任意图片可查看原图。*
 
 ### 全局健康态与呼吸光语义
 
@@ -168,7 +195,7 @@ OmniSign/
 ├── DESIGN.md                          # 三表面前端交互规范、动效曲线与 Design Tokens
 ├── Resources/Info.plist               # LSUIElement 菜单栏常驻与本地网络权限配置
 ├── Scripts/bundle.sh                  # 一键编译、打包 .app 与 ad-hoc 签名脚本
-├── docs/assets/                       # 深浅色自适应 Hero SVG + LaTeX/TikZ 流水线源码与矢量图
+├── docs/assets/                       # 深浅色自适应 Hero SVG、UI 界面示意图与 LaTeX/TikZ 流水线矢量图
 ├── Sources/
 │   ├── OmniSignCore/                  # 纯核心引擎（零 AppKit / SwiftUI 依赖）
 │   │   ├── Models/                    # 设备、应用、描述文件、任务、错误、健康态模型
