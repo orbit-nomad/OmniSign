@@ -1,0 +1,92 @@
+\documentclass[dvisvgm,border=4pt]{standalone}
+\input{pipeline-common}
+
+\setsansfont{Helvetica Neue}
+\setmonofont{Menlo}
+
+% Dark Theme Palette (matches DESIGN.md)
+\definecolor{canvasBg}{HTML}{0B0E14}
+\definecolor{frameBorder}{HTML}{222B3B}
+\definecolor{cardBg}{HTML}{141A26}
+\definecolor{cardBorder}{HTML}{263247}
+\definecolor{codeBg}{HTML}{0E131D}
+\definecolor{pillBg}{HTML}{161D2B}
+\definecolor{pillBorder}{HTML}{2A364D}
+\definecolor{dividerLine}{HTML}{1E2738}
+\definecolor{arrowMain}{HTML}{64748B}
+\definecolor{textPrimary}{HTML}{F8FAFC}
+\definecolor{textSecondary}{HTML}{94A3B8}
+\definecolor{textMuted}{HTML}{64748B}
+
+\definecolor{accentBlue}{HTML}{3B9EFF}
+\definecolor{accentBlueSoft}{HTML}{13243B}
+\definecolor{accentCyan}{HTML}{5AD8FF}
+\definecolor{accentCyanSoft}{HTML}{122B38}
+\definecolor{accentPurple}{HTML}{C084FC}
+\definecolor{accentPurpleSoft}{HTML}{251A3B}
+\definecolor{accentGreen}{HTML}{30D158}
+\definecolor{accentGreenSoft}{HTML}{122D21}
+\definecolor{accentAmber}{HTML}{FFB340}
+\definecolor{accentAmberSoft}{HTML}{332411}
+\definecolor{accentCoral}{HTML}{FF6961}
+\definecolor{accentCoralSoft}{HTML}{36181A}
+
+% English Copy
+\newcommand{\txtTitle}{OmniSign · 6-Stage Auto-Resign \& Wireless Deployment Pipeline}
+\newcommand{\txtSubtitle}{Stateful, observable, and interruptible renewal engine built on Apple's native developer toolchain}
+\newcommand{\txtTriggersLabel}{TRIGGERS}
+\newcommand{\txtTrigTimer}{Timer (15m)}
+\newcommand{\txtTrigWake}{Mac Wake}
+\newcommand{\txtTrigReconnect}{Reconnect}
+\newcommand{\txtTrigManual}{Manual}
+
+\newcommand{\txtSOneTag}{PREFLIGHT}
+\newcommand{\txtSOneTitle}{Resolving}
+\newcommand{\txtSOneDesc}{Validate project, scheme, pairing state, and free-tier quota (3 Apps / 10 IDs).}
+\newcommand{\txtSOneCmd}{QuotaTracker}
+
+\newcommand{\txtSTwoTag}{APPLE ID}
+\newcommand{\txtSTwoTitle}{Provisioning}
+\newcommand{\txtSTwoDesc}{Refresh 7-day Personal Team profile and build target via Xcode toolchain.}
+\newcommand{\txtSTwoCmd}{xcodebuild -allow...}
+
+\newcommand{\txtSThreeTag}{KEYCHAIN}
+\newcommand{\txtSThreeTitle}{Signing}
+\newcommand{\txtSThreeDesc}{Verify code signature and entitlements; auto-repair with Development cert.}
+\newcommand{\txtSThreeCmd}{codesign -d --ent...}
+
+\newcommand{\txtSFourTag}{WI-FI / USB}
+\newcommand{\txtSFourTitle}{Installing}
+\newcommand{\txtSFourDesc}{Push signed .app bundle wirelessly over devicectl tunnel, preserving data.}
+\newcommand{\txtSFourCmd}{devicectl install}
+
+\newcommand{\txtSFiveTag}{TRUTH SRC}
+\newcommand{\txtSFiveTitle}{Verifying}
+\newcommand{\txtSFiveDesc}{Query installed build and parse embedded profile expiry date.}
+\newcommand{\txtSFiveCmd}{security cms -D}
+
+\newcommand{\txtSSixTag}{COMPANION}
+\newcommand{\txtSSixTitle}{WatchSync}
+\newcommand{\txtSSixDesc}{Confirm embedded watchOS companion sync through the paired iPhone.}
+\newcommand{\txtSSixCmd}{iPhone -> Watch}
+
+\newcommand{\txtRetryTitle}{Exponential Backoff Retry (Transient Failure)}
+\newcommand{\txtRetryDesc}{1m $\rightarrow$ 2m $\rightarrow$ 4m $\rightarrow$ 8m $\rightarrow$ 16m $\rightarrow$ 32m with jitter (max 6 attempts), classified by ErrorClassifier.}
+\newcommand{\txtBlockTitle}{Blocked State \& Auto-Recovery (Zero Retry Burn)}
+\newcommand{\txtBlockDesc}{Device locked, offline, or 2FA expired $\rightarrow$ actionable HUD card $\rightarrow$ auto-resumes on unlock or reconnect.}
+\newcommand{\txtSuccessTitle}{Atomic Commit \& Live HUD Sync}
+\newcommand{\txtSuccessDesc}{Persist exact expiry and 7-day quota ledger in StateStore $\rightarrow$ refresh Notch HUD, Edge Pill \& Workbench.}
+\newcommand{\txtLoopRequeue}{Re-enqueue}
+\newcommand{\txtTransientTag}{Transient error}
+\newcommand{\txtBlockedTag}{Locked / offline}
+\newcommand{\txtSuccessTag}{Verified}
+
+\newcommand{\txtGuardLabel}{GUARDRAILS}
+\newcommand{\txtGuardOne}{Per-Device Serial Lock}
+\newcommand{\txtGuardTwo}{Max 2 Concurrent Builds}
+\newcommand{\txtGuardThree}{Process-Group SIGTERM $\rightarrow$ SIGKILL}
+\newcommand{\txtGuardFour}{Zero Stored Credentials}
+
+\begin{document}
+\drawOmniSignPipeline
+\end{document}

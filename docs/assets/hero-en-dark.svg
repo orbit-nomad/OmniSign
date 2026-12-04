@@ -1,0 +1,164 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 360" width="960" height="360" fill="none">
+  <defs>
+    <linearGradient id="bgDark" x1="0" y1="0" x2="960" y2="360" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0B0E14"/>
+      <stop offset="55%" stop-color="#111622"/>
+      <stop offset="100%" stop-color="#0C1018"/>
+    </linearGradient>
+    <radialGradient id="glowCyan" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#5AD8FF" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#5AD8FF" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowGreen" cx="50%" cy="0%" r="70%">
+      <stop offset="0%" stop-color="#30D158" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="#30D158" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="cardDark" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.09"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.03"/>
+    </linearGradient>
+    <linearGradient id="cardStrokeDark" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.06"/>
+    </linearGradient>
+    <linearGradient id="serviceStroke" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#5AD8FF" stop-opacity="0.65"/>
+      <stop offset="100%" stop-color="#30D158" stop-opacity="0.45"/>
+    </linearGradient>
+    <linearGradient id="lineFlow" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#5AD8FF" stop-opacity="0.2"/>
+      <stop offset="50%" stop-color="#5AD8FF" stop-opacity="0.9"/>
+      <stop offset="100%" stop-color="#30D158" stop-opacity="0.5"/>
+    </linearGradient>
+    <filter id="softBlur" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="10"/>
+    </filter>
+    <clipPath id="frameClip">
+      <rect x="0.5" y="0.5" width="959" height="359" rx="22"/>
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#frameClip)">
+    <!-- Canvas -->
+    <rect x="0" y="0" width="960" height="360" rx="22" fill="url(#bgDark)"/>
+    <!-- Subtle ambient glows -->
+    <ellipse cx="480" cy="18" rx="240" ry="70" fill="url(#glowGreen)"/>
+    <ellipse cx="480" cy="205" rx="250" ry="120" fill="url(#glowCyan)"/>
+
+    <!-- Subtle macOS menu bar strip -->
+    <rect x="0" y="0" width="960" height="34" fill="#FFFFFF" fill-opacity="0.03"/>
+    <line x1="0" y1="34" x2="960" y2="34" stroke="#FFFFFF" stroke-opacity="0.07" stroke-width="1"/>
+    <circle cx="24" cy="17" r="5" fill="#FF5F57" fill-opacity="0.85"/>
+    <circle cx="42" cy="17" r="5" fill="#FEBC2E" fill-opacity="0.85"/>
+    <circle cx="60" cy="17" r="5" fill="#28C840" fill-opacity="0.85"/>
+    <text x="84" y="21" fill="#FFFFFF" fill-opacity="0.55" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="11.5" font-weight="500">OmniSign · macOS</text>
+    <text x="860" y="21" fill="#FFFFFF" fill-opacity="0.45" font-family="ui-monospace, 'SF Mono', Menlo, monospace" font-size="11">Wi-Fi · Local</text>
+
+    <!-- Notch HUD (Hero Centerpiece) -->
+    <rect x="364" y="34" width="232" height="6" rx="3" fill="#30D158" fill-opacity="0.55" filter="url(#softBlur)"/>
+    <path d="M350 0 H610 C602 0 598 4 598 12 V26 C598 35 591 42 582 42 H378 C369 42 362 35 362 26 V12 C362 4 358 0 350 0 Z" fill="#000000"/>
+    <path d="M362 12 V26 C362 35 369 42 378 42 H582 C591 42 598 35 598 26 V12" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="1"/>
+    <!-- Notch breathing status bar -->
+    <rect x="414" y="39" width="132" height="2.5" rx="1.25" fill="#30D158"/>
+    <!-- Left ear: status dot + countdown -->
+    <circle cx="384" cy="21" r="4" fill="#30D158"/>
+    <text x="395" y="25" fill="#FFFFFF" fill-opacity="0.95" font-family="ui-monospace, 'SF Mono', Menlo, monospace" font-size="12.5" font-weight="600">5d 14h</text>
+    <!-- Center camera pill -->
+    <rect x="468" y="13" width="24" height="14" rx="7" fill="#141820"/>
+    <circle cx="480" cy="20" r="3.5" fill="#1D293B"/>
+    <!-- Right ear: 3 device indicators + DEMO tag -->
+    <circle cx="520" cy="21" r="3.5" fill="#0A84FF"/>
+    <circle cx="533" cy="21" r="3.5" fill="#BF5AF2"/>
+    <circle cx="546" cy="21" r="3.5" fill="#FF9F0A"/>
+    <rect x="556" y="13" width="32" height="16" rx="4" fill="#5AD8FF" fill-opacity="0.12" stroke="#5AD8FF" stroke-opacity="0.65" stroke-width="0.75"/>
+    <text x="572" y="24" text-anchor="middle" fill="#5AD8FF" font-family="ui-monospace, 'SF Mono', Menlo, monospace" font-size="8.5" font-weight="700">HUD</text>
+
+    <!-- Architecture Flow Diagram -->
+    <!-- Card 1: Mac Host -->
+    <rect x="44" y="114" width="212" height="196" rx="16" fill="url(#cardDark)" stroke="url(#cardStrokeDark)" stroke-width="1"/>
+    <rect x="64" y="134" width="36" height="36" rx="10" fill="#0A84FF" fill-opacity="0.16" stroke="#0A84FF" stroke-opacity="0.4" stroke-width="1"/>
+    <!-- MacBook icon -->
+    <rect x="72" y="144" width="20" height="13" rx="2" stroke="#5AD8FF" stroke-width="1.5"/>
+    <line x1="69" y1="160" x2="95" y2="160" stroke="#5AD8FF" stroke-width="1.5" stroke-linecap="round"/>
+    <text x="64" y="196" fill="#FFFFFF" fill-opacity="0.95" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', sans-serif" font-size="16" font-weight="600">macOS Host App</text>
+    <text x="64" y="218" fill="#FFFFFF" fill-opacity="0.6" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="12">Xcode + Free Apple ID</text>
+    <line x1="64" y1="236" x2="236" y2="236" stroke="#FFFFFF" stroke-opacity="0.08" stroke-width="1"/>
+    <text x="64" y="258" fill="#FFFFFF" fill-opacity="0.78" font-family="ui-monospace, 'SF Mono', Menlo, monospace" font-size="11">xcodebuild</text>
+    <text x="148" y="258" fill="#30D158" font-family="ui-monospace, 'SF Mono', Menlo, monospace" font-size="10.5">Auto-Provision</text>
+    <text x="64" y="278" fill="#FFFFFF" fill-opacity="0.78" font-family="ui-monospace, 'SF Mono', Menlo, monospace" font-size="11">devicectl</text>
+    <text x="148" y="278" fill="#5AD8FF" font-family="ui-monospace, 'SF Mono', Menlo, monospace" font-size="10.5">Wi-Fi Tunnel</text>
+    <text x="64" y="296" fill="#FFFFFF" fill-opacity="0.48" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="10.5">Zero passwords · Native Keychain</text>
+
+    <!-- Connector 1 -> 2 -->
+    <line x1="256" y1="212" x2="320" y2="212" stroke="url(#lineFlow)" stroke-width="2" stroke-dasharray="5 5"/>
+    <polygon points="318,207 328,212 318,217" fill="#5AD8FF"/>
+
+    <!-- Card 2: Unified Auto-Renewal Service (Center) -->
+    <rect x="330" y="100" width="296" height="224" rx="18" fill="#131B29" fill-opacity="0.92" stroke="url(#serviceStroke)" stroke-width="1.25"/>
+    <rect x="350" y="120" width="84" height="22" rx="11" fill="#5AD8FF" fill-opacity="0.14" stroke="#5AD8FF" stroke-opacity="0.45" stroke-width="0.8"/>
+    <circle cx="363" cy="131" r="3.5" fill="#5AD8FF"/>
+    <text x="373" y="135" fill="#5AD8FF" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="10.5" font-weight="600">Active Guard</text>
+    <text x="536" y="135" fill="#FFFFFF" fill-opacity="0.45" font-family="ui-monospace, 'SF Mono', Menlo, monospace" font-size="10.5">OmniSignCore</text>
+
+    <text x="350" y="168" fill="#FFFFFF" fill-opacity="0.96" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', sans-serif" font-size="18" font-weight="700">Unified Auto-Renewal Service</text>
+    <text x="350" y="189" fill="#FFFFFF" fill-opacity="0.58" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="12">Health Check · Scheduled Renew · Wi-Fi Deploy · Retry</text>
+
+    <!-- 4 capability pills inside center card -->
+    <rect x="350" y="208" width="122" height="44" rx="10" fill="#FFFFFF" fill-opacity="0.05" stroke="#FFFFFF" stroke-opacity="0.09"/>
+    <text x="362" y="227" fill="#FFFFFF" fill-opacity="0.9" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="11.5" font-weight="600">Expiry Detection</text>
+    <text x="362" y="243" fill="#30D158" font-family="ui-monospace, 'SF Mono', Menlo, monospace" font-size="10">Auto at &lt; 48h 自动触发lt; 48h</text>
+
+    <rect x="484" y="208" width="122" height="44" rx="10" fill="#FFFFFF" fill-opacity="0.05" stroke="#FFFFFF" stroke-opacity="0.09"/>
+    <text x="496" y="227" fill="#FFFFFF" fill-opacity="0.9" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="11.5" font-weight="600">6-Stage Pipeline</text>
+    <text x="496" y="243" fill="#5AD8FF" font-family="ui-monospace, 'SF Mono', Menlo, monospace" font-size="10">Build → Install</text>
+
+    <rect x="350" y="262" width="122" height="44" rx="10" fill="#FFFFFF" fill-opacity="0.05" stroke="#FFFFFF" stroke-opacity="0.09"/>
+    <text x="362" y="281" fill="#FFFFFF" fill-opacity="0.9" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="11.5" font-weight="600">Backoff Retry</text>
+    <text x="362" y="297" fill="#FFB340" font-family="ui-monospace, 'SF Mono', Menlo, monospace" font-size="10">1m–32m + Resume</text>
+
+    <rect x="484" y="262" width="122" height="44" rx="10" fill="#FFFFFF" fill-opacity="0.05" stroke="#FFFFFF" stroke-opacity="0.09"/>
+    <text x="496" y="281" fill="#FFFFFF" fill-opacity="0.9" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="11.5" font-weight="600">Quota Aware</text>
+    <text x="496" y="297" fill="#FFFFFF" fill-opacity="0.65" font-family="ui-monospace, 'SF Mono', Menlo, monospace" font-size="10">3 Apps · 10 IDs</text>
+
+    <!-- Connector 2 -> 3 Devices (branched paths) -->
+    <path d="M626 212 H660 V132 H690" stroke="#0A84FF" stroke-opacity="0.7" stroke-width="1.75" stroke-dasharray="4 4"/>
+    <path d="M626 212 H690" stroke="#BF5AF2" stroke-opacity="0.7" stroke-width="1.75" stroke-dasharray="4 4"/>
+    <path d="M626 212 H660 V292 H690" stroke="#FF9F0A" stroke-opacity="0.7" stroke-width="1.75" stroke-dasharray="4 4"/>
+    <circle cx="690" cy="132" r="3" fill="#0A84FF"/>
+    <circle cx="690" cy="212" r="3" fill="#BF5AF2"/>
+    <circle cx="690" cy="292" r="3" fill="#FF9F0A"/>
+
+    <!-- Target Device 1: iPhone -->
+    <rect x="700" y="98" width="216" height="68" rx="14" fill="url(#cardDark)" stroke="url(#cardStrokeDark)" stroke-width="1"/>
+    <circle cx="722" cy="132" r="14" stroke="#FFFFFF" stroke-opacity="0.12" stroke-width="3"/>
+    <circle cx="722" cy="132" r="14" stroke="#30D158" stroke-width="3" stroke-dasharray="68 20" stroke-linecap="round" transform="rotate(-90 722 132)"/>
+    <circle cx="722" cy="132" r="3.5" fill="#0A84FF"/>
+    <text x="748" y="128" fill="#FFFFFF" fill-opacity="0.95" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="13.5" font-weight="600">iPhone</text>
+    <text x="748" y="146" fill="#FFFFFF" fill-opacity="0.55" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="11">iOS App · Wi-Fi</text>
+    <text x="898" y="129" text-anchor="end" fill="#30D158" font-family="ui-monospace, 'SF Mono', Menlo, monospace" font-size="12" font-weight="600">5d 14h</text>
+    <text x="898" y="146" text-anchor="end" fill="#FFFFFF" fill-opacity="0.45" font-family="ui-monospace, 'SF Mono', Menlo, monospace" font-size="10">2/3 Apps</text>
+
+    <!-- Target Device 2: iPad -->
+    <rect x="700" y="178" width="216" height="68" rx="14" fill="url(#cardDark)" stroke="url(#cardStrokeDark)" stroke-width="1"/>
+    <circle cx="722" cy="212" r="14" stroke="#FFFFFF" stroke-opacity="0.12" stroke-width="3"/>
+    <circle cx="722" cy="212" r="14" stroke="#FFB340" stroke-width="3" stroke-dasharray="32 56" stroke-linecap="round" transform="rotate(-90 722 212)"/>
+    <circle cx="722" cy="212" r="3.5" fill="#BF5AF2"/>
+    <text x="748" y="208" fill="#FFFFFF" fill-opacity="0.95" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="13.5" font-weight="600">iPad</text>
+    <text x="748" y="226" fill="#FFFFFF" fill-opacity="0.55" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="11">iPadOS App · Wi-Fi</text>
+    <text x="898" y="209" text-anchor="end" fill="#FFB340" font-family="ui-monospace, 'SF Mono', Menlo, monospace" font-size="12" font-weight="600">28h</text>
+    <text x="898" y="226" text-anchor="end" fill="#FFFFFF" fill-opacity="0.45" font-family="ui-monospace, 'SF Mono', Menlo, monospace" font-size="10">1/3 Apps</text>
+
+    <!-- Target Device 3: Apple Watch -->
+    <rect x="700" y="258" width="216" height="68" rx="14" fill="url(#cardDark)" stroke="url(#cardStrokeDark)" stroke-width="1"/>
+    <circle cx="722" cy="292" r="14" stroke="#FFFFFF" stroke-opacity="0.12" stroke-width="3"/>
+    <circle cx="722" cy="292" r="14" stroke="#5AD8FF" stroke-width="3" stroke-dasharray="52 36" stroke-linecap="round" transform="rotate(-90 722 292)"/>
+    <circle cx="722" cy="292" r="3.5" fill="#FF9F0A"/>
+    <text x="748" y="288" fill="#FFFFFF" fill-opacity="0.95" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="13.5" font-weight="600">Apple Watch</text>
+    <text x="748" y="306" fill="#FFFFFF" fill-opacity="0.55" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="11">watchOS · via iPhone</text>
+    <text x="898" y="289" text-anchor="end" fill="#5AD8FF" font-family="ui-monospace, 'SF Mono', Menlo, monospace" font-size="11.5" font-weight="600">Synced</text>
+    <text x="898" y="306" text-anchor="end" fill="#FFFFFF" fill-opacity="0.45" font-family="ui-monospace, 'SF Mono', Menlo, monospace" font-size="10">Companion</text>
+
+    <!-- Outer glass border -->
+    <rect x="0.5" y="0.5" width="959" height="359" rx="22" stroke="#FFFFFF" stroke-opacity="0.12" stroke-width="1"/>
+  </g>
+</svg>
