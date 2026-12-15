@@ -3,98 +3,128 @@
 <h1>OmniSign</h1>
 
 <p>
-  <strong>Unified automatic re-signing &amp; wireless deployment for Apple devices on macOS.</strong><br/>
+  <strong>Unified automatic re-signing &amp; wireless deployment for Apple devices on macOS.</strong><br />
   <sub>Keep your free-developer iPhone, iPad, and Apple Watch apps alive automatically — from a single Mac.</sub>
 </p>
 
 <p>
-  <strong>English</strong> · <a href="./README.zh-CN.md">简体中文</a>
+  <img src="https://img.shields.io/badge/Category-Apple%20DevTools-4F46E5?style=for-the-badge" alt="Category: Apple DevTools" />
+  <img src="https://img.shields.io/badge/macOS-14--26%20Liquid%20Glass-0F172A?style=for-the-badge&logo=apple&logoColor=white" alt="macOS 14-26 Liquid Glass" />
+  <img src="https://img.shields.io/badge/Swift-6.0%2B-F05138?style=for-the-badge&logo=swift&logoColor=white" alt="Swift 6.0+" />
+  <img src="https://img.shields.io/badge/Tests-148%20Passed-10B981?style=for-the-badge" alt="148 Tests Passed" />
+  <img src="https://img.shields.io/badge/Credentials-Zero%20Stored-0891B2?style=for-the-badge" alt="Zero Stored Credentials" />
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-475569?style=for-the-badge" alt="MIT License" /></a>
 </p>
 
 <p>
-  <img src="https://img.shields.io/badge/macOS-14.0%2B-000000?style=flat-square&logo=apple&logoColor=white" alt="macOS 14.0+"/>
-  <img src="https://img.shields.io/badge/Swift-6.0%2B-F05138?style=flat-square&logo=swift&logoColor=white" alt="Swift 6.0+"/>
-  <img src="https://img.shields.io/badge/Tests-148%20Passed-12A150?style=flat-square" alt="148 Tests Passed"/>
-  <img src="https://img.shields.io/badge/Credentials-Zero%20Stored-0A8FB8?style=flat-square" alt="Zero Stored Credentials"/>
-  <img src="https://img.shields.io/badge/License-MIT-6E7781?style=flat-square" alt="MIT License"/>
+  <strong>English</strong> &nbsp;|&nbsp; <a href="./README.zh-CN.md">简体中文</a>
 </p>
 
 <p>
-  <a href="#three-native-surfaces">Three Surfaces</a> ·
-  <a href="#6-stage-renewal-pipeline">6-Stage Pipeline</a> ·
-  <a href="#free-apple-id-constraints--mitigations">Free-Tier Guardrails</a> ·
-  <a href="#quick-start">Quick Start</a> ·
-  <a href="./ARCHITECTURE.md">Architecture</a> ·
+  <a href="#-framework-architecture">Framework</a> &bull;
+  <a href="#-highlights">Highlights</a> &bull;
+  <a href="#-three-native-surfaces">Three Surfaces</a> &bull;
+  <a href="#-6-stage-renewal-pipeline">6-Stage Pipeline</a> &bull;
+  <a href="#-free-apple-id-constraints--mitigations">Guardrails</a> &bull;
+  <a href="#-quick-start">Quick Start</a> &bull;
+  <a href="./ARCHITECTURE.md">Arch Spec</a> &bull;
   <a href="./DESIGN.md">Design Spec</a>
 </p>
 
-<br/>
+<br />
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="./docs/assets/hero-en-dark.svg"/>
-  <source media="(prefers-color-scheme: light)" srcset="./docs/assets/hero-en-light.svg"/>
-  <img alt="OmniSign Architecture and Notch HUD Overview" src="./docs/assets/hero-en-dark.svg" width="880"/>
+  <source media="(prefers-color-scheme: dark)" srcset="./docs/assets/hero-en-dark.svg" />
+  <source media="(prefers-color-scheme: light)" srcset="./docs/assets/hero-en-light.svg" />
+  <img alt="OmniSign Architecture and Notch HUD Overview" src="./docs/assets/hero-en-dark.svg" width="900" />
 </picture>
 
 </div>
 
-<br/>
+---
 
 **OmniSign** is a native **Swift 6 + SwiftUI + AppKit** macOS utility that acts as a unified signing guardian for your personal Apple devices. Built on top of your local **Xcode + Free Apple ID (Personal Team)**, it turns fragile manual 7-day re-signing into a **stateful, observable, and automatically recoverable** background service covering **iPhone (iOS)**, **iPad (iPadOS)**, and **Apple Watch (watchOS)**.
 
+> [!NOTE]
+> **Zero Credential Storage**: OmniSign never reads, stores, or proxies your Apple ID password or 2FA codes. Authentication and signing keys remain strictly inside local Xcode and macOS Keychain.
+
 ---
 
-## Highlights
+## 🏗️ Framework Architecture
+
+The diagram below shows OmniSign's end-to-end architecture across its three native macOS surfaces, pure Swift 6 actor core (`OmniSignCore`), official Apple developer toolchain, and wireless LAN deployment — typeset in LaTeX/TikZ with custom vector-style icons ([`docs/assets/tex/framework.tex`](./docs/assets/tex/framework.tex) · [`docs/assets/framework.pdf`](./docs/assets/framework.pdf) · [`docs/assets/icons/`](./docs/assets/icons/)).
+
+<div align="center">
+  <img src="./docs/assets/framework.png" alt="OmniSign Unified Apple Auto-Signing & Wireless Renewal Framework (LaTeX/TikZ)" width="100%" />
+</div>
+
+<details>
+<summary><strong>Recompile the LaTeX Framework Diagram</strong></summary>
+
+```bash
+cd docs/assets/tex
+pdflatex -interaction=nonstopmode -output-directory=/tmp framework.tex
+cp /tmp/framework.pdf ../framework.pdf
+gs -dSAFER -dBATCH -dNOPAUSE -sDEVICE=png16m -r300 \
+   -dTextAlphaBits=4 -dGraphicsAlphaBits=4 \
+   -sOutputFile=../framework.png ../framework.pdf
+```
+
+</details>
+
+---
+
+## ✨ Highlights
 
 - **Pure Native macOS Craft**: Built with Swift 6, SwiftUI, and AppKit — featuring macOS 26 Liquid Glass materials (with seamless fallback on macOS 14–15), zero Electron overhead, silent menu bar execution (`LSUIElement`), and zero focus stealing.
 - **Glanceable Status HUD**: Inspired by `agent-hud-open` and Apple Fluid Interfaces, featuring both a **MacBook Notch HUD** and a **dockable Edge Pill HUD** whose breathing glow surfaces your shortest expiry countdown at a glance.
 - **Resilient Background Engine**: Wraps `xcodebuild -allowProvisioningUpdates`, `codesign`, `security cms -D`, and `xcrun devicectl` with 6-stage progress tracking, per-device serialization, exponential backoff retry, and automatic reconnect resume.
 - **First-Class Demo Mode (`--demo`)**: Try the entire experience with zero Xcode or physical devices — powered by a 60× accelerated clock, 3 simulated devices (iPhone 16 Pro, iPad Pro M4, Apple Watch Ultra 2), 5 health states, and scripted failure recovery.
-- **Zero Credential Storage**: OmniSign never reads, stores, or proxies your Apple ID password or 2FA codes. Authentication and signing keys remain strictly inside Xcode and macOS Keychain.
+- **Zero Credential Storage**: Authentication and signing identities stay strictly inside Xcode and macOS Keychain.
 
 ---
 
-## Three Native Surfaces
+## 🖥️ Three Native Surfaces
 
 | Surface | Role | Interaction Highlights |
-| --- | --- | --- |
-| **Notch HUD**<br/><sub>MacBook Notch / Top Island</sub> | Wraps seamlessly around the physical notch (auto-falls back to a sleek top pill on external displays) | Idle state shows only a **breathing glow + shortest countdown**; hovering 150 ms smoothly expands with a critically-damped spring into device chips, live renewal progress, one-click renew, and swipe-to-dismiss notice cards |
-| **Edge HUD Pill**<br/><sub>Dockable Screen-Edge Capsule</sub> | Lightweight floating capsule snapped to the left, right, or top screen edge | Device icons sit inside live circular expiry rings; dragging supports **rubber-banding + velocity-projected edge snapping**; hovering across adjacent device rings updates summaries with zero subsequent delay |
-| **Main Workbench**<br/><sub>Native Translucent Console</sub> | Full management, inspection, and diagnostics window | Five sections: **Overview** (live architecture topology & 3/4 quota gauge), **Devices & Apps** (with `.mobileprovision` inspector), **Renewal Logs**, **Environment Doctor**, and **Settings** |
+| :--- | :--- | :--- |
+| **Notch HUD**<br /><sub>MacBook Notch / Top Island</sub> | Wraps seamlessly around the physical notch (auto-falls back to a sleek top pill on external displays) | Idle state shows only a **breathing glow + shortest countdown**; hovering 150 ms smoothly expands with a critically-damped spring into device chips, live renewal progress, one-click renew, and swipe-to-dismiss notice cards |
+| **Edge HUD Pill**<br /><sub>Dockable Screen-Edge Capsule</sub> | Lightweight floating capsule snapped to the left, right, or top screen edge | Device icons sit inside live circular expiry rings; dragging supports **rubber-banding + velocity-projected edge snapping**; hovering across adjacent device rings updates summaries with zero subsequent delay |
+| **Main Workbench**<br /><sub>Native Translucent Console</sub> | Full management, inspection, and diagnostics window | Five sections: **Overview** (live architecture topology & 3/4 quota gauge), **Devices & Apps** (with `.mobileprovision` inspector), **Renewal Logs**, **Environment Doctor**, and **Settings** |
 
 ### Interface Showcase
 
 <table>
   <tr>
     <td width="50%" align="center">
-      <img src="./docs/assets/ui-notch-hud.png" alt="OmniSign MacBook Notch HUD with breathing underglow, device chips, live 6-stage progress, and swipeable notice card" width="100%"/><br/>
+      <img src="./docs/assets/ui-notch-hud.png" alt="OmniSign MacBook Notch HUD" width="100%" /><br />
       <sub><strong>Notch HUD</strong> — Wraps the physical MacBook notch with breathing status glow, live stage dots, device slot chips, and actionable notice cards.</sub>
     </td>
     <td width="50%" align="center">
-      <img src="./docs/assets/ui-edge-pill.png" alt="OmniSign Edge HUD Pill docked to screen edge with circular countdown rings and floating device popover" width="100%"/><br/>
+      <img src="./docs/assets/ui-edge-pill.png" alt="OmniSign Edge HUD Pill" width="100%" /><br />
       <sub><strong>Edge HUD Pill</strong> — Dockable screen-edge capsule with circular expiry rings, instant device popover, and inline renewal progress.</sub>
     </td>
   </tr>
   <tr>
     <td width="50%" align="center">
-      <img src="./docs/assets/ui-workbench-overview.png" alt="OmniSign Main Workbench Overview with Liquid Glass sidebar, architecture topology, 3/4 App ID quota gauge, and upcoming expirations" width="100%"/><br/>
+      <img src="./docs/assets/ui-workbench-overview.png" alt="OmniSign Main Workbench Overview" width="100%" /><br />
       <sub><strong>Main Workbench · Overview</strong> — Live Mac-to-device topology, 7-day App ID 3/4 quota gauge, and upcoming expiration queue.</sub>
     </td>
     <td width="50%" align="center">
-      <img src="./docs/assets/ui-workbench-devices.png" alt="OmniSign Main Workbench Devices and Apps view with per-device slot counters, countdown rings, and Provisioning Profile Inspector" width="100%"/><br/>
+      <img src="./docs/assets/ui-workbench-devices.png" alt="OmniSign Main Workbench Devices and Inspector" width="100%" /><br />
       <sub><strong>Main Workbench · Devices &amp; Inspector</strong> — Per-device <code>X / 3</code> active app slots, companion watch tracking, and <code>.mobileprovision</code> inspector.</sub>
     </td>
   </tr>
 </table>
 
-> *Rendered directly via Python + macOS system fonts & SF Symbols ([render_ui_showcase.py](./docs/assets/render_ui_showcase.py)), illustrating OmniSign's three native Liquid Glass surfaces with the built-in `--demo` scenario (iPhone 16 Pro, iPad Pro M4, and Apple Watch Ultra 2). Click any image to view full resolution.*
+> *Rendered directly via Python + macOS system fonts & SF Symbols ([render_ui_showcase.py](./docs/assets/render_ui_showcase.py)), illustrating OmniSign's three native Liquid Glass surfaces with the built-in `--demo` scenario.*
 
 ### Unified Health & Breathing Glow Semantics
 
 Every surface derives its color, icon, and breathing rhythm from a single priority function (`failed > urgent > renewing > warning > healthy`):
 
 | Level | Condition | Color Token | Visual Behavior |
-| --- | --- | --- | --- |
+| :--- | :--- | :--- | :--- |
 | **Renewing** (`renewing`) | Active renewal job running | `Cyan` `#5AD8FF` | 1.2 s pulse + 6-stage dot progress |
 | **Failed / Blocked** (`failed`) | Failed, device locked, or expired | `Coral` `#FF6961` | 1.6 s strong glow + actionable HUD card |
 | **Urgent** (`urgent`) | Remaining validity `< 12h` | `Coral` `#FF6961` | 1.6 s strong glow + highlighted countdown |
@@ -103,19 +133,19 @@ Every surface derives its color, icon, and breathing rhythm from a single priori
 
 ---
 
-## 6-Stage Renewal Pipeline
+## ⚙️ 6-Stage Renewal Pipeline
 
 <div align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="./docs/assets/pipeline-en-dark.svg"/>
-    <source media="(prefers-color-scheme: light)" srcset="./docs/assets/pipeline-en-light.svg"/>
-    <img alt="OmniSign 6-Stage Auto-Resign and Wireless Deployment Pipeline" src="./docs/assets/pipeline-en-dark.svg" width="920"/>
+    <source media="(prefers-color-scheme: dark)" srcset="./docs/assets/pipeline-en-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="./docs/assets/pipeline-en-light.svg" />
+    <img alt="OmniSign 6-Stage Auto-Resign and Wireless Deployment Pipeline" src="./docs/assets/pipeline-en-dark.svg" width="940" />
   </picture>
-  <br/>
+  <br />
   <sub>Rendered directly from LaTeX / TikZ source (<a href="./docs/assets/tex/pipeline-en-dark.tex">dark</a> · <a href="./docs/assets/tex/pipeline-en-light.tex">light</a>).</sub>
 </div>
 
-<br/>
+<br />
 
 Each renewal job executes deterministically across six observable, cancellable stages:
 
@@ -128,10 +158,10 @@ Each renewal job executes deterministically across six observable, cancellable s
 
 ---
 
-## Free Apple ID Constraints & Mitigations
+## 🛡️ Free Apple ID Constraints & Mitigations
 
 | Apple Free-Tier Constraint | How OmniSign Handles It |
-| --- | --- |
+| :--- | :--- |
 | **7-day certificate expiry** | Auto-renews by default at `< 48h` remaining via 15-minute scheduler, Mac wake events, and device reconnect triggers |
 | **Max 3 active apps per device** | Preflights installed developer apps via `devicectl` and displays live `X / 3` slot badges on every device card |
 | **Max 10 App IDs per 7 days** | Tracks a durable 7-day sliding-window quota ledger with an interactive 3/4 circular gauge on the Overview |
@@ -141,25 +171,21 @@ Each renewal job executes deterministically across six observable, cancellable s
 
 ---
 
-## Quick Start
+## 🚀 Quick Start
 
 ### Prerequisites
-
 - **OS**: macOS 14.0+ (Apple Silicon or Intel)
 - **Building & Demo Mode**: Swift 6.0+ (Apple Command Line Tools alone is sufficient — no full Xcode required)
 - **Live Wireless Renewal**: Xcode 15+ signed in with a Free Apple ID (Personal Team), Developer Mode enabled on target devices, and one-time device pairing completed
 
 ### 1. Clone & Build
-
 ```bash
 git clone https://github.com/orbit-nomad/OmniSign.git
 cd OmniSign
-
 swift build
 ```
 
 ### 2. Run Unit Tests (148 Tests, Zero Physical Devices Required)
-
 ```bash
 # With full Xcode installed
 swift test
@@ -169,7 +195,6 @@ swift test -Xswiftc -plugin-path -Xswiftc /Library/Developer/CommandLineTools/us
 ```
 
 ### 3. Bundle `OmniSign.app` & Launch
-
 ```bash
 # Build Release binary, assemble .build/OmniSign.app, and ad-hoc sign
 ./Scripts/bundle.sh --release
@@ -183,10 +208,10 @@ open .build/OmniSign.app
 
 ---
 
-## Project Structure & Documentation
+## 📂 Project Structure & Documentation
 
 <details>
-<summary>Expand full repository layout</summary>
+<summary><strong>Expand full repository layout</strong></summary>
 
 ```text
 OmniSign/
@@ -195,7 +220,7 @@ OmniSign/
 ├── DESIGN.md                          # Three-surface UI spec, spring physics, tokens & accessibility
 ├── Resources/Info.plist               # LSUIElement menu bar app & local network usage metadata
 ├── Scripts/bundle.sh                  # Release build, .app bundle assembly & ad-hoc codesign script
-├── docs/assets/                       # Adaptive dark/light Hero SVGs, Python UI renderer & mockups, LaTeX/TikZ pipeline diagrams
+├── docs/assets/                       # LaTeX framework (tex/framework.tex, framework.pdf/png), icons/, Hero SVGs, UI mockups & pipeline SVGs
 ├── Sources/
 │   ├── OmniSignCore/                  # Pure Swift 6 core library (zero AppKit / SwiftUI imports)
 │   │   ├── Models/                    # Device, SignedApp, Profile, Job, Error, HealthLevel & Snapshot types
