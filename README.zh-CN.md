@@ -52,26 +52,9 @@
 
 ## 🏗️ 系统框架架构
 
-下图完整呈现了 OmniSign 从三大原生 macOS 界面、纯 Swift 6 Actor 核心引擎（`OmniSignCore`）到 Apple 官方工具链与无线部署的端到端系统框架——由 LaTeX/TikZ 与定制矢量风格图标排版绘制（[`assets/tex/framework.tex`](https://github.com/orbit-nomad/OmniSign/blob/assets/assets/tex/framework.tex) · [`assets/framework.pdf`](https://github.com/orbit-nomad/OmniSign/blob/assets/assets/framework.pdf) · [`assets/icons/`](https://github.com/orbit-nomad/OmniSign/tree/assets/assets/icons)）。
-
 <div align="center">
-  <img src="https://raw.githubusercontent.com/orbit-nomad/OmniSign/assets/assets/framework.png" alt="OmniSign 系统框架架构图（LaTeX/TikZ 绘制）" width="100%" />
+  <img src="https://raw.githubusercontent.com/orbit-nomad/OmniSign/assets/assets/framework.png" alt="OmniSign 系统框架架构图" width="100%" />
 </div>
-
-<details>
-<summary><strong>重新编译 LaTeX 系统框架图</strong></summary>
-
-```bash
-git fetch origin assets && git checkout assets
-cd assets/tex
-pdflatex -interaction=nonstopmode -output-directory=/tmp framework.tex
-cp /tmp/framework.pdf ../framework.pdf
-gs -dSAFER -dBATCH -dNOPAUSE -sDEVICE=png16m -r300 \
-   -dTextAlphaBits=4 -dGraphicsAlphaBits=4 \
-   -sOutputFile=../framework.png ../framework.pdf
-```
-
-</details>
 
 ---
 
@@ -142,8 +125,6 @@ gs -dSAFER -dBATCH -dNOPAUSE -sDEVICE=png16m -r300 \
     <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/orbit-nomad/OmniSign/assets/assets/pipeline-zh-light.svg" />
     <img alt="OmniSign 六阶段自动续签与无线部署流水线" src="https://raw.githubusercontent.com/orbit-nomad/OmniSign/assets/assets/pipeline-zh-dark.svg" width="940" />
   </picture>
-  <br />
-  <sub>由 LaTeX / TikZ 源码直接编译渲染（<a href="https://github.com/orbit-nomad/OmniSign/blob/assets/assets/tex/pipeline-zh-dark.tex">深色源码</a> · <a href="https://github.com/orbit-nomad/OmniSign/blob/assets/assets/tex/pipeline-zh-light.tex">浅色源码</a>）。</sub>
 </div>
 
 <br />

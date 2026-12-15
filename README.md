@@ -52,26 +52,9 @@
 
 ## 🏗️ Framework Architecture
 
-The diagram below shows OmniSign's end-to-end architecture across its three native macOS surfaces, pure Swift 6 actor core (`OmniSignCore`), official Apple developer toolchain, and wireless LAN deployment — typeset in LaTeX/TikZ with custom vector-style icons ([`assets/tex/framework.tex`](https://github.com/orbit-nomad/OmniSign/blob/assets/assets/tex/framework.tex) · [`assets/framework.pdf`](https://github.com/orbit-nomad/OmniSign/blob/assets/assets/framework.pdf) · [`assets/icons/`](https://github.com/orbit-nomad/OmniSign/tree/assets/assets/icons)).
-
 <div align="center">
-  <img src="https://raw.githubusercontent.com/orbit-nomad/OmniSign/assets/assets/framework.png" alt="OmniSign Unified Apple Auto-Signing & Wireless Renewal Framework (LaTeX/TikZ)" width="100%" />
+  <img src="https://raw.githubusercontent.com/orbit-nomad/OmniSign/assets/assets/framework.png" alt="OmniSign Unified Apple Auto-Signing & Wireless Renewal Framework" width="100%" />
 </div>
-
-<details>
-<summary><strong>Recompile the LaTeX Framework Diagram</strong></summary>
-
-```bash
-git fetch origin assets && git checkout assets
-cd assets/tex
-pdflatex -interaction=nonstopmode -output-directory=/tmp framework.tex
-cp /tmp/framework.pdf ../framework.pdf
-gs -dSAFER -dBATCH -dNOPAUSE -sDEVICE=png16m -r300 \
-   -dTextAlphaBits=4 -dGraphicsAlphaBits=4 \
-   -sOutputFile=../framework.png ../framework.pdf
-```
-
-</details>
 
 ---
 
@@ -142,8 +125,6 @@ Every surface derives its color, icon, and breathing rhythm from a single priori
     <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/orbit-nomad/OmniSign/assets/assets/pipeline-en-light.svg" />
     <img alt="OmniSign 6-Stage Auto-Resign and Wireless Deployment Pipeline" src="https://raw.githubusercontent.com/orbit-nomad/OmniSign/assets/assets/pipeline-en-dark.svg" width="940" />
   </picture>
-  <br />
-  <sub>Rendered directly from LaTeX / TikZ source (<a href="https://github.com/orbit-nomad/OmniSign/blob/assets/assets/tex/pipeline-en-dark.tex">dark</a> · <a href="https://github.com/orbit-nomad/OmniSign/blob/assets/assets/tex/pipeline-en-light.tex">light</a>).</sub>
 </div>
 
 <br />
