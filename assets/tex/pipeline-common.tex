@@ -1,0 +1,188 @@
+% Shared TikZ layout & styling for OmniSign 6-Stage Automatic Re-Signing Pipeline
+% Compiled via: xelatex --no-pdf <entry>.tex && dvisvgm --no-fonts --exact-bbox <entry>.xdv -o ../<entry>.svg
+
+\usepackage{fontspec}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,calc,shapes.geometric,backgrounds}
+\usepackage{xcolor}
+
+\newcommand{\drawOmniSignPipeline}{%
+\begin{tikzpicture}[
+  font=\sffamily,
+  >=Stealth,
+  stagecard/.style={
+    rectangle,
+    rounded corners=9pt,
+    minimum width=3.80cm,
+    minimum height=3.20cm,
+    inner sep=0pt,
+    draw=cardBorder,
+    line width=0.8pt,
+    fill=cardBg
+  },
+  pill/.style={
+    rectangle,
+    rounded corners=6pt,
+    inner xsep=8pt,
+    inner ysep=3.5pt,
+    font=\sffamily\fontsize{7.5}{9}\selectfont\bfseries,
+    draw=pillBorder,
+    line width=0.6pt,
+    fill=pillBg,
+    text=textSecondary
+  },
+  trackbox/.style={
+    rectangle,
+    rounded corners=8pt,
+    minimum height=1.52cm,
+    inner sep=0pt,
+    line width=0.8pt
+  },
+  flowarrow/.style={
+    ->,
+    line width=1.25pt,
+    draw=arrowMain,
+    shorten >=2.5pt,
+    shorten <=2.5pt
+  }
+]
+
+% Outer frame canvas (total content width = 25.00cm: 6*3.80 + 5*0.44 = 25.00cm)
+\fill[canvasBg, rounded corners=15pt] (-0.80,-6.45) rectangle (25.80,3.95);
+\draw[frameBorder, line width=0.9pt, rounded corners=15pt] (-0.80,-6.45) rectangle (25.80,3.95);
+
+% Top header bar
+\node[anchor=west, text=textPrimary, font=\sffamily\fontsize{13.5}{16}\selectfont\bfseries] at (0.0, 3.12) {\txtTitle};
+\node[anchor=west, text=textSecondary, font=\sffamily\fontsize{8.5}{10.5}\selectfont] at (0.0, 2.55) {\txtSubtitle};
+
+% Trigger pills on top right
+\node[pill, anchor=east] (trig4) at (25.00, 2.86) {\txtTrigManual};
+\node[pill, left=5pt of trig4] (trig3) {\txtTrigReconnect};
+\node[pill, left=5pt of trig3] (trig2) {\txtTrigWake};
+\node[pill, left=5pt of trig2] (trig1) {\txtTrigTimer};
+\node[anchor=east, left=7pt of trig1, text=textMuted, font=\sffamily\fontsize{7.5}{9}\selectfont\bfseries] {\txtTriggersLabel};
+
+% Subtle divider
+\draw[dividerLine, line width=0.6pt] (0.0, 2.04) -- (25.00, 2.04);
+
+% === Main 6-Stage Pipeline Cards ===
+% Width 3.80cm, gap 0.44cm -> step 4.24cm
+% Centers: 1.90, 6.14, 10.38, 14.62, 18.86, 23.10  (spans 0.00 .. 25.00)
+
+% Stage 1
+\node[stagecard] (s1) at (1.90, 0.05) {};
+\fill[accentBlue, rounded corners=2pt] ($(s1.north west)+(0.26,-0.09)$) rectangle ($(s1.north east)+(-0.26,-0.18)$);
+\node[anchor=north west, fill=accentBlueSoft, text=accentBlue, rounded corners=4pt, inner xsep=5.5pt, inner ysep=2.2pt, font=\ttfamily\fontsize{7.2}{8.5}\selectfont\bfseries] at ($(s1.north west)+(0.26,-0.34)$) {01};
+\node[anchor=north east, text=textMuted, font=\ttfamily\fontsize{6.8}{8}\selectfont] at ($(s1.north east)+(-0.26,-0.38)$) {\txtSOneTag};
+\node[anchor=north west, text=textPrimary, font=\sffamily\fontsize{10.5}{12}\selectfont\bfseries] at ($(s1.north west)+(0.26,-0.92)$) {\txtSOneTitle};
+\node[anchor=north west, text=textSecondary, text width=3.28cm, align=left, font=\sffamily\fontsize{7.6}{10.8}\selectfont] at ($(s1.north west)+(0.26,-1.38)$) {\txtSOneDesc};
+\node[anchor=south west, fill=codeBg, text=accentBlue, rounded corners=3.5pt, inner xsep=5pt, inner ysep=2.2pt, font=\ttfamily\fontsize{6.8}{8}\selectfont] at ($(s1.south west)+(0.26,0.22)$) {\txtSOneCmd};
+
+% Stage 2
+\node[stagecard] (s2) at (6.14, 0.05) {};
+\fill[accentCyan, rounded corners=2pt] ($(s2.north west)+(0.26,-0.09)$) rectangle ($(s2.north east)+(-0.26,-0.18)$);
+\node[anchor=north west, fill=accentCyanSoft, text=accentCyan, rounded corners=4pt, inner xsep=5.5pt, inner ysep=2.2pt, font=\ttfamily\fontsize{7.2}{8.5}\selectfont\bfseries] at ($(s2.north west)+(0.26,-0.34)$) {02};
+\node[anchor=north east, text=textMuted, font=\ttfamily\fontsize{6.8}{8}\selectfont] at ($(s2.north east)+(-0.26,-0.38)$) {\txtSTwoTag};
+\node[anchor=north west, text=textPrimary, font=\sffamily\fontsize{10.5}{12}\selectfont\bfseries] at ($(s2.north west)+(0.26,-0.92)$) {\txtSTwoTitle};
+\node[anchor=north west, text=textSecondary, text width=3.28cm, align=left, font=\sffamily\fontsize{7.6}{10.8}\selectfont] at ($(s2.north west)+(0.26,-1.38)$) {\txtSTwoDesc};
+\node[anchor=south west, fill=codeBg, text=accentCyan, rounded corners=3.5pt, inner xsep=5pt, inner ysep=2.2pt, font=\ttfamily\fontsize{6.8}{8}\selectfont] at ($(s2.south west)+(0.26,0.22)$) {\txtSTwoCmd};
+
+% Stage 3
+\node[stagecard] (s3) at (10.38, 0.05) {};
+\fill[accentPurple, rounded corners=2pt] ($(s3.north west)+(0.26,-0.09)$) rectangle ($(s3.north east)+(-0.26,-0.18)$);
+\node[anchor=north west, fill=accentPurpleSoft, text=accentPurple, rounded corners=4pt, inner xsep=5.5pt, inner ysep=2.2pt, font=\ttfamily\fontsize{7.2}{8.5}\selectfont\bfseries] at ($(s3.north west)+(0.26,-0.34)$) {03};
+\node[anchor=north east, text=textMuted, font=\ttfamily\fontsize{6.8}{8}\selectfont] at ($(s3.north east)+(-0.26,-0.38)$) {\txtSThreeTag};
+\node[anchor=north west, text=textPrimary, font=\sffamily\fontsize{10.5}{12}\selectfont\bfseries] at ($(s3.north west)+(0.26,-0.92)$) {\txtSThreeTitle};
+\node[anchor=north west, text=textSecondary, text width=3.28cm, align=left, font=\sffamily\fontsize{7.6}{10.8}\selectfont] at ($(s3.north west)+(0.26,-1.38)$) {\txtSThreeDesc};
+\node[anchor=south west, fill=codeBg, text=accentPurple, rounded corners=3.5pt, inner xsep=5pt, inner ysep=2.2pt, font=\ttfamily\fontsize{6.8}{8}\selectfont] at ($(s3.south west)+(0.26,0.22)$) {\txtSThreeCmd};
+
+% Stage 4
+\node[stagecard] (s4) at (14.62, 0.05) {};
+\fill[accentBlue, rounded corners=2pt] ($(s4.north west)+(0.26,-0.09)$) rectangle ($(s4.north east)+(-0.26,-0.18)$);
+\node[anchor=north west, fill=accentBlueSoft, text=accentBlue, rounded corners=4pt, inner xsep=5.5pt, inner ysep=2.2pt, font=\ttfamily\fontsize{7.2}{8.5}\selectfont\bfseries] at ($(s4.north west)+(0.26,-0.34)$) {04};
+\node[anchor=north east, text=textMuted, font=\ttfamily\fontsize{6.8}{8}\selectfont] at ($(s4.north east)+(-0.26,-0.38)$) {\txtSFourTag};
+\node[anchor=north west, text=textPrimary, font=\sffamily\fontsize{10.5}{12}\selectfont\bfseries] at ($(s4.north west)+(0.26,-0.92)$) {\txtSFourTitle};
+\node[anchor=north west, text=textSecondary, text width=3.28cm, align=left, font=\sffamily\fontsize{7.6}{10.8}\selectfont] at ($(s4.north west)+(0.26,-1.38)$) {\txtSFourDesc};
+\node[anchor=south west, fill=codeBg, text=accentBlue, rounded corners=3.5pt, inner xsep=5pt, inner ysep=2.2pt, font=\ttfamily\fontsize{6.8}{8}\selectfont] at ($(s4.south west)+(0.26,0.22)$) {\txtSFourCmd};
+
+% Stage 5
+\node[stagecard] (s5) at (18.86, 0.05) {};
+\fill[accentGreen, rounded corners=2pt] ($(s5.north west)+(0.26,-0.09)$) rectangle ($(s5.north east)+(-0.26,-0.18)$);
+\node[anchor=north west, fill=accentGreenSoft, text=accentGreen, rounded corners=4pt, inner xsep=5.5pt, inner ysep=2.2pt, font=\ttfamily\fontsize{7.2}{8.5}\selectfont\bfseries] at ($(s5.north west)+(0.26,-0.34)$) {05};
+\node[anchor=north east, text=textMuted, font=\ttfamily\fontsize{6.8}{8}\selectfont] at ($(s5.north east)+(-0.26,-0.38)$) {\txtSFiveTag};
+\node[anchor=north west, text=textPrimary, font=\sffamily\fontsize{10.5}{12}\selectfont\bfseries] at ($(s5.north west)+(0.26,-0.92)$) {\txtSFiveTitle};
+\node[anchor=north west, text=textSecondary, text width=3.28cm, align=left, font=\sffamily\fontsize{7.6}{10.8}\selectfont] at ($(s5.north west)+(0.26,-1.38)$) {\txtSFiveDesc};
+\node[anchor=south west, fill=codeBg, text=accentGreen, rounded corners=3.5pt, inner xsep=5pt, inner ysep=2.2pt, font=\ttfamily\fontsize{6.8}{8}\selectfont] at ($(s5.south west)+(0.26,0.22)$) {\txtSFiveCmd};
+
+% Stage 6
+\node[stagecard] (s6) at (23.10, 0.05) {};
+\fill[accentAmber, rounded corners=2pt] ($(s6.north west)+(0.26,-0.09)$) rectangle ($(s6.north east)+(-0.26,-0.18)$);
+\node[anchor=north west, fill=accentAmberSoft, text=accentAmber, rounded corners=4pt, inner xsep=5.5pt, inner ysep=2.2pt, font=\ttfamily\fontsize{7.2}{8.5}\selectfont\bfseries] at ($(s6.north west)+(0.26,-0.34)$) {06};
+\node[anchor=north east, text=textMuted, font=\ttfamily\fontsize{6.8}{8}\selectfont] at ($(s6.north east)+(-0.26,-0.38)$) {\txtSSixTag};
+\node[anchor=north west, text=textPrimary, font=\sffamily\fontsize{10.5}{12}\selectfont\bfseries] at ($(s6.north west)+(0.26,-0.92)$) {\txtSSixTitle};
+\node[anchor=north west, text=textSecondary, text width=3.28cm, align=left, font=\sffamily\fontsize{7.6}{10.8}\selectfont] at ($(s6.north west)+(0.26,-1.38)$) {\txtSSixDesc};
+\node[anchor=south west, fill=codeBg, text=accentAmber, rounded corners=3.5pt, inner xsep=5pt, inner ysep=2.2pt, font=\ttfamily\fontsize{6.8}{8}\selectfont] at ($(s6.south west)+(0.26,0.22)$) {\txtSSixCmd};
+
+% Forward stage connectors
+\draw[flowarrow] (s1.east) -- (s2.west);
+\draw[flowarrow] (s2.east) -- (s3.west);
+\draw[flowarrow] (s3.east) -- (s4.west);
+\draw[flowarrow] (s4.east) -- (s5.west);
+\draw[flowarrow] (s5.east) -- (s6.west);
+
+% === Bottom Closed-Loop Feedback Tracks ===
+% Three equal boxes: width 8.04cm, gap 0.44cm -> 3*8.04 + 2*0.44 = 25.00cm
+% X starts: 0.00, 8.48, 16.96
+
+% Track A (Left): Transient Retry Backoff (0.00 .. 8.04)
+\node[trackbox, fill=accentAmberSoft, draw=accentAmber!55, minimum width=8.04cm, anchor=north west] (retryBox) at (0.00, -2.75) {};
+\node[anchor=north west, text=accentAmber, font=\sffamily\fontsize{8.8}{10.5}\selectfont\bfseries] at ($(retryBox.north west)+(0.30,-0.22)$) {\txtRetryTitle};
+\node[anchor=north west, text=textSecondary, text width=7.44cm, align=left, font=\sffamily\fontsize{7.6}{10.5}\selectfont] at ($(retryBox.north west)+(0.30,-0.66)$) {\txtRetryDesc};
+
+% Track B (Center): Blocked State + Event Resume (8.48 .. 16.52)
+\node[trackbox, fill=accentCoralSoft, draw=accentCoral!55, minimum width=8.04cm, anchor=north west] (blockBox) at (8.48, -2.75) {};
+\node[anchor=north west, text=accentCoral, font=\sffamily\fontsize{8.8}{10.5}\selectfont\bfseries] at ($(blockBox.north west)+(0.30,-0.22)$) {\txtBlockTitle};
+\node[anchor=north west, text=textSecondary, text width=7.44cm, align=left, font=\sffamily\fontsize{7.6}{10.5}\selectfont] at ($(blockBox.north west)+(0.30,-0.66)$) {\txtBlockDesc};
+
+% Track C (Right): Success -> StateStore + HUD (16.96 .. 25.00)
+\node[trackbox, fill=accentGreenSoft, draw=accentGreen!55, minimum width=8.04cm, anchor=north west] (okBox) at (16.96, -2.75) {};
+\node[anchor=north west, text=accentGreen, font=\sffamily\fontsize{8.8}{10.5}\selectfont\bfseries] at ($(okBox.north west)+(0.30,-0.22)$) {\txtSuccessTitle};
+\node[anchor=north west, text=textSecondary, text width=7.44cm, align=left, font=\sffamily\fontsize{7.6}{10.5}\selectfont] at ($(okBox.north west)+(0.30,-0.66)$) {\txtSuccessDesc};
+
+% Clean vertical arrows connecting stages to bottom feedback tracks
+% Stage 2 (x=6.14) straight down into RetryBox (0..8.04)
+\draw[->, line width=1.1pt, draw=accentAmber, dashed]
+  (6.14, -1.58) -- (6.14, -2.72);
+\node[fill=canvasBg, inner sep=2pt, text=accentAmber, font=\sffamily\fontsize{6.8}{8}\selectfont] at (6.14, -2.14) {\txtTransientTag};
+
+% Retry feedback straight up into Stage 1 (x=1.90)
+\draw[->, line width=1.15pt, draw=accentAmber]
+  (1.90, -2.72) -- (1.90, -1.58);
+\node[fill=canvasBg, inner sep=2pt, text=accentAmber, font=\sffamily\fontsize{6.8}{8}\selectfont\bfseries] at (1.90, -2.14) {\txtLoopRequeue};
+
+% Stage 4 (x=14.62) straight down into BlockedBox (8.48..16.52)
+\draw[->, line width=1.1pt, draw=accentCoral, dashed]
+  (14.62, -1.58) -- (14.62, -2.72);
+\node[fill=canvasBg, inner sep=2pt, text=accentCoral, font=\sffamily\fontsize{6.8}{8}\selectfont] at (14.62, -2.14) {\txtBlockedTag};
+
+% Blocked resume arrow horizontally into RetryBox
+\draw[->, line width=1.1pt, draw=accentCoral]
+  (blockBox.west) -- (retryBox.east);
+
+% Stage 5 (x=18.86) and Stage 6 (x=23.10) straight down into okBox (16.96..25.00)
+\draw[->, line width=1.15pt, draw=accentGreen]
+  (18.86, -1.58) -- (18.86, -2.72);
+\draw[->, line width=1.15pt, draw=accentGreen]
+  (23.10, -1.58) -- (23.10, -2.72);
+\node[fill=canvasBg, inner sep=2pt, text=accentGreen, font=\sffamily\fontsize{6.8}{8}\selectfont\bfseries] at (20.98, -2.14) {\txtSuccessTag};
+
+% === Bottom Concurrency & Safety Guardrails Bar ===
+\draw[dividerLine, line width=0.55pt] (0.0, -4.92) -- (25.00, -4.92);
+\node[anchor=west, text=textMuted, font=\sffamily\fontsize{7.5}{9}\selectfont\bfseries] at (0.0, -5.62) {\txtGuardLabel};
+\node[pill, anchor=west] (g1) at (3.85, -5.62) {\txtGuardOne};
+\node[pill, right=9pt of g1] (g2) {\txtGuardTwo};
+\node[pill, right=9pt of g2] (g3) {\txtGuardThree};
+\node[pill, right=9pt of g3] (g4) {\txtGuardFour};
+
+\end{tikzpicture}%
+}

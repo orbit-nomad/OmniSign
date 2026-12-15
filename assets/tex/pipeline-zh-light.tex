@@ -1,0 +1,95 @@
+\documentclass[dvisvgm,border=4pt]{standalone}
+\usepackage{xeCJK}
+\input{pipeline-common}
+
+\setsansfont{Helvetica Neue}
+\setCJKsansfont{Hiragino Sans GB}
+\setCJKmainfont{Hiragino Sans GB}
+\setmonofont{Menlo}
+
+% Light Theme Palette (matches DESIGN.md)
+\definecolor{canvasBg}{HTML}{F7F9FC}
+\definecolor{frameBorder}{HTML}{DCE3EE}
+\definecolor{cardBg}{HTML}{FFFFFF}
+\definecolor{cardBorder}{HTML}{D8E0EC}
+\definecolor{codeBg}{HTML}{F1F5F9}
+\definecolor{pillBg}{HTML}{FFFFFF}
+\definecolor{pillBorder}{HTML}{D6DFEB}
+\definecolor{dividerLine}{HTML}{E2E8F0}
+\definecolor{arrowMain}{HTML}{64748B}
+\definecolor{textPrimary}{HTML}{0F172A}
+\definecolor{textSecondary}{HTML}{475569}
+\definecolor{textMuted}{HTML}{64748B}
+
+\definecolor{accentBlue}{HTML}{0A66D6}
+\definecolor{accentBlueSoft}{HTML}{EBF4FF}
+\definecolor{accentCyan}{HTML}{0A8FB8}
+\definecolor{accentCyanSoft}{HTML}{E6F7FC}
+\definecolor{accentPurple}{HTML}{7C3AED}
+\definecolor{accentPurpleSoft}{HTML}{F3EEFF}
+\definecolor{accentGreen}{HTML}{12A150}
+\definecolor{accentGreenSoft}{HTML}{E9F9F0}
+\definecolor{accentAmber}{HTML}{C77700}
+\definecolor{accentAmberSoft}{HTML}{FFF6E6}
+\definecolor{accentCoral}{HTML}{E5484D}
+\definecolor{accentCoralSoft}{HTML}{FDECEC}
+
+% Chinese Copy
+\newcommand{\txtTitle}{OmniSign · 六阶段自动续签与无线部署流水线}
+\newcommand{\txtSubtitle}{基于 Apple 官方开发工具链构建的有状态、可观测、可中断后台续签引擎}
+\newcommand{\txtTriggersLabel}{触发源}
+\newcommand{\txtTrigTimer}{定时 (15m)}
+\newcommand{\txtTrigWake}{系统唤醒}
+\newcommand{\txtTrigReconnect}{设备重连}
+\newcommand{\txtTrigManual}{手动触发}
+
+\newcommand{\txtSOneTag}{前置预检}
+\newcommand{\txtSOneTitle}{解析与预检}
+\newcommand{\txtSOneDesc}{校验项目、Scheme、设备配对状态与免费配额（3 App / 10 ID）。}
+\newcommand{\txtSOneCmd}{QuotaTracker}
+
+\newcommand{\txtSTwoTag}{免费团队}
+\newcommand{\txtSTwoTitle}{刷新描述文件}
+\newcommand{\txtSTwoDesc}{签发 7 天 Personal Team 描述文件并完成目标构建。}
+\newcommand{\txtSTwoCmd}{xcodebuild -allow...}
+
+\newcommand{\txtSThreeTag}{钥匙串签名}
+\newcommand{\txtSThreeTitle}{签名校验}
+\newcommand{\txtSThreeDesc}{检查代码签名与权限配置，异常时使用开发证书自动修复。}
+\newcommand{\txtSThreeCmd}{codesign -d --ent...}
+
+\newcommand{\txtSFourTag}{无线通道}
+\newcommand{\txtSFourTitle}{无线部署}
+\newcommand{\txtSFourDesc}{经 devicectl Wi-Fi/USB 静默覆盖安装，保留应用数据。}
+\newcommand{\txtSFourCmd}{devicectl install}
+
+\newcommand{\txtSFiveTag}{设备真相源}
+\newcommand{\txtSFiveTitle}{回查验证}
+\newcommand{\txtSFiveDesc}{查询已安装版本并解析内嵌描述文件获取精确到期时间。}
+\newcommand{\txtSFiveCmd}{security cms -D}
+
+\newcommand{\txtSSixTag}{伴随同步}
+\newcommand{\txtSSixTitle}{手表同步}
+\newcommand{\txtSSixDesc}{确认内嵌于 iPhone 包中的 watchOS 伴随应用完成同步。}
+\newcommand{\txtSSixCmd}{iPhone -> Watch}
+
+\newcommand{\txtRetryTitle}{指数退避重试（瞬时故障）}
+\newcommand{\txtRetryDesc}{1m $\rightarrow$ 2m $\rightarrow$ 4m $\rightarrow$ 8m $\rightarrow$ 16m $\rightarrow$ 32m 带抖动重试（最多 6 次），由 ErrorClassifier 精准分类。}
+\newcommand{\txtBlockTitle}{阻塞挂起与事件恢复（不消耗重试次数）}
+\newcommand{\txtBlockDesc}{设备锁定、离线或 2FA 过期 $\rightarrow$ HUD 可操作提示卡片 $\rightarrow$ 监听解锁或重连自动恢复。}
+\newcommand{\txtSuccessTitle}{原子落盘与 HUD 实时同步}
+\newcommand{\txtSuccessDesc}{向 StateStore 原子写入到期时间与 7 天配额账本 $\rightarrow$ 实时刷新刘海 HUD、边缘胶囊与主控台。}
+\newcommand{\txtLoopRequeue}{重新入队}
+\newcommand{\txtTransientTag}{瞬时错误}
+\newcommand{\txtBlockedTag}{锁定 / 离线}
+\newcommand{\txtSuccessTag}{校验通过}
+
+\newcommand{\txtGuardLabel}{并发与安全护栏}
+\newcommand{\txtGuardOne}{单设备串行锁}
+\newcommand{\txtGuardTwo}{全局并发上限 2}
+\newcommand{\txtGuardThree}{进程组 SIGTERM $\rightarrow$ SIGKILL}
+\newcommand{\txtGuardFour}{零凭证存储}
+
+\begin{document}
+\drawOmniSignPipeline
+\end{document}

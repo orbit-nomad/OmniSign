@@ -1,0 +1,246 @@
+\documentclass[border=14pt]{standalone}
+\usepackage[T1]{fontenc}
+\usepackage{helvet}
+\renewcommand{\familydefault}{\sfdefault}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,backgrounds,calc,shapes.geometric}
+
+% Palette: refined academic slate + Apple Liquid Glass semantic accents
+\definecolor{CanvasBg}{HTML}{FAFBFC}
+\definecolor{HeaderBg}{HTML}{0F172A}
+\definecolor{HeaderAccent}{HTML}{38BDF8}
+\definecolor{TextDark}{HTML}{0F172A}
+\definecolor{TextMuted}{HTML}{475569}
+\definecolor{BorderLight}{HTML}{CBD5E1}
+
+\definecolor{IndigoFill}{HTML}{EEF2FF}
+\definecolor{IndigoStroke}{HTML}{4F46E5}
+\definecolor{IndigoBadge}{HTML}{4338CA}
+
+\definecolor{TealFill}{HTML}{ECFEFF}
+\definecolor{TealStroke}{HTML}{0891B2}
+\definecolor{TealBadge}{HTML}{0E7490}
+
+\definecolor{PurpleFill}{HTML}{F5F3FF}
+\definecolor{PurpleStroke}{HTML}{7C3AED}
+\definecolor{PurpleBadge}{HTML}{6D28D9}
+
+\definecolor{EmeraldFill}{HTML}{ECFDF5}
+\definecolor{EmeraldStroke}{HTML}{059669}
+\definecolor{EmeraldBadge}{HTML}{047857}
+
+\definecolor{AmberFill}{HTML}{FFFBEB}
+\definecolor{AmberStroke}{HTML}{D97706}
+\definecolor{AmberBadge}{HTML}{B45309}
+
+\definecolor{CoralFill}{HTML}{FFF1F2}
+\definecolor{CoralStroke}{HTML}{E11D48}
+\definecolor{CoralBadge}{HTML}{BE123C}
+
+\definecolor{SlateDark}{HTML}{1E293B}
+\definecolor{SlateStroke}{HTML}{334155}
+
+\begin{document}
+\begin{tikzpicture}[
+    font=\sffamily,
+    card/.style={
+        rectangle, rounded corners=7.5pt, draw=#1, fill=white,
+        line width=1.1pt, inner sep=8pt, align=left
+    },
+    pill/.style={
+        rectangle, rounded corners=4pt, fill=#1, text=white,
+        font=\sffamily\bfseries\scriptsize, inner xsep=6.5pt, inner ysep=2.8pt
+    },
+    subcard/.style={
+        rectangle, rounded corners=5pt, draw=#1!50!white, fill=#1!6!white,
+        line width=0.8pt, inner sep=5.5pt, align=left, font=\scriptsize
+    },
+    flow/.style={
+        -{Stealth[length=6.5pt,width=5pt]}, line width=1.25pt, draw=#1, rounded corners=5pt
+    },
+    biflow/.style={
+        {Stealth[length=6pt,width=4.6pt]}-{Stealth[length=6pt,width=4.6pt]},
+        line width=1.25pt, draw=#1, rounded corners=5pt
+    },
+    elabel/.style={
+        rectangle, rounded corners=3pt, fill=white, draw=BorderLight,
+        line width=0.6pt, font=\sffamily\scriptsize\bfseries, text=TextMuted,
+        inner xsep=5.5pt, inner ysep=2pt
+    }
+]
+
+% ================= OUTER CANVAS =================
+\fill[CanvasBg, rounded corners=12pt] (-0.6,-15.35) rectangle (24.0, 2.35);
+\draw[BorderLight, line width=0.9pt, rounded corners=12pt] (-0.6,-15.35) rectangle (24.0, 2.35);
+
+% ================= HEADER BAR =================
+\fill[HeaderBg, rounded corners=8pt] (0.0, 0.75) rectangle (23.4, 1.95);
+\node[anchor=west, text=white, font=\sffamily\bfseries\Large] at (0.55, 1.48)
+    {OmniSign \textcolor{HeaderAccent}{\textbar} Unified Apple Auto-Signing \& Wireless Renewal Framework};
+\node[anchor=west, text=BorderLight, font=\sffamily\footnotesize] at (0.55, 1.02)
+    {Swift 6 Strict Concurrency $\cdot$ Native macOS 14--26 Liquid Glass $\cdot$ Xcode + Free Personal Team $\cdot$ Zero Credential Storage};
+\node[anchor=east, rectangle, rounded corners=5pt, fill=EmeraldBadge, text=white,
+      font=\sffamily\bfseries\small, inner xsep=10pt, inner ysep=5pt] at (22.95, 1.35)
+    {148 Swift Tests};
+
+% ================= ROW 1: THREE NATIVE MACOS SURFACES =================
+\node[card=TealStroke, minimum width=11.40cm, minimum height=4.05cm] (huds) at (5.70, -1.68) {};
+\node[pill=TealBadge, anchor=north west] at ($(huds.north west)+(0.26,-0.24)$) {GLANCEABLE FLOATING HUDS $\cdot$ NSPanel};
+\node[anchor=north east] at ($(huds.north east)+(-0.26,-0.14)$) {\includegraphics[width=1.02cm]{../icons/notch_hud.png}};
+
+\node[subcard=TealStroke, anchor=north west, text width=5.15cm, minimum height=2.20cm] (huda)
+    at ($(huds.north west)+(0.24,-1.14)$) {\raggedright
+    \textbf{\textcolor{TealBadge}{MacBook Notch HUD}}\\[2.5pt]
+    $\bullet$ Wraps physical notch (top pill fallback)\\
+    $\bullet$ 5-state breathing glow (\texttt{failed} $\rightarrow$ \texttt{healthy})\\
+    $\bullet$ 150\,ms spring expand \& swipeable notices
+};
+\node[subcard=IndigoStroke, anchor=north east, text width=5.12cm, minimum height=2.16cm] (hudb)
+    at ($(huds.north east)+(-0.26,-1.16)$) {
+    \textbf{\textcolor{IndigoBadge}{Edge Pill HUD \& MenuBarExtra}}\\[2.5pt]
+    $\bullet$ Dockable capsule with live expiry rings\\
+    $\bullet$ Rubber-band drag + velocity edge snap\\
+    $\bullet$ Silent \texttt{LSUIElement} zero focus stealing
+};
+\node[anchor=south, font=\scriptsize, text=TextMuted] at ($(huds.south)+(0,0.18)$)
+    {Unified health semantics across Notch HUD, Edge Pill, Menu Bar \& Workbench};
+
+\node[card=IndigoStroke, minimum width=11.40cm, minimum height=4.05cm] (wb) at (17.70, -1.68) {};
+\node[pill=IndigoBadge, anchor=north west] at ($(wb.north west)+(0.26,-0.24)$) {MAIN WORKBENCH \& UNIDIRECTIONAL STORE};
+\node[anchor=north east] at ($(wb.north east)+(-0.26,-0.14)$) {\includegraphics[width=1.02cm]{../icons/workbench_ui.png}};
+
+\node[subcard=IndigoStroke, anchor=north west, text width=5.12cm, minimum height=2.16cm] (wba)
+    at ($(wb.north west)+(0.26,-1.16)$) {
+    \textbf{\textcolor{IndigoBadge}{5 Native Workbench Views}}\\[2.5pt]
+    $\bullet$ Overview topology + 3/4 App ID gauge\\
+    $\bullet$ Devices \& \texttt{.mobileprovision} Inspector\\
+    $\bullet$ Renewal Logs, Doctor \& Policy Settings
+};
+\node[subcard=PurpleStroke, anchor=north east, text width=5.12cm, minimum height=2.16cm] (wbb)
+    at ($(wb.north east)+(-0.26,-1.16)$) {
+    \textbf{\textcolor{PurpleBadge}{\texttt{RootStore} (\texttt{@MainActor})}}\\[2.5pt]
+    $\bullet$ Unidirectional \texttt{Core} $\rightarrow$ \texttt{RootStore} $\rightarrow$ \texttt{Views}\\
+    $\bullet$ Observes \texttt{AppSnapshot} + \texttt{SchedulerEvent}\\
+    $\bullet$ Zero direct shell execution in UI layer
+};
+\node[anchor=south, font=\scriptsize, text=TextMuted] at ($(wb.south)+(0,0.18)$)
+    {macOS 26 Liquid Glass materials with automatic fallback on macOS 14--15};
+
+% ================= ROW 2: OMNISIGNCORE LAYER BANNER =================
+\node[rectangle, rounded corners=7.5pt, fill=SlateDark, draw=SlateStroke, line width=1.1pt,
+      minimum width=23.40cm, minimum height=1.08cm] (corebar) at (11.70, -4.92) {};
+\node[anchor=west, text=white, font=\sffamily\bfseries\normalsize] at ($(corebar.west)+(0.45,0.02)$)
+    {\texttt{OmniSignCore} \textcolor{HeaderAccent}{\textbar} Pure Swift 6 Actor Engine (Zero AppKit / SwiftUI Imports)};
+\node[anchor=east, rectangle, rounded corners=4.5pt, fill=TealBadge, text=white,
+      font=\sffamily\bfseries\scriptsize, inner xsep=8pt, inner ysep=3.8pt] at ($(corebar.east)+(-0.35,0)$)
+    {RenewalBackend Protocol: Live $\leftrightarrow$ \texttt{--demo}};
+
+% ================= ROW 3: FOUR CORE ACTOR SERVICES =================
+\node[card=TealStroke, minimum width=5.55cm, minimum height=4.00cm] (sched) at (2.775, -8.20) {};
+\node[pill=TealBadge, anchor=north west] at ($(sched.north west)+(0.20,-0.20)$) {RENEWAL SCHEDULER};
+\node[anchor=north east] at ($(sched.north east)+(-0.18,-0.12)$) {\includegraphics[width=0.88cm]{../icons/scheduler_clock.png}};
+\node[anchor=north west, text width=5.05cm, font=\scriptsize, text=TextDark] at ($(sched.north west)+(0.20,-1.10)$) {
+    \textbf{\textcolor{TealBadge}{Autonomous Triggers \& Retry}}\\[3pt]
+    $\bullet$ 15\,min timer, Mac wake, reconnect, manual\\[2pt]
+    $\bullet$ Auto-enqueues apps at $<48\text{h}$ validity\\[2pt]
+    $\bullet$ Per-device serial lock ($\le 2$ concurrent) \& exponential backoff
+};
+\node[anchor=south, font=\scriptsize, text=TextMuted] at ($(sched.south)+(0,0.16)$)
+    {\texttt{Scheduler/RenewalScheduler.swift}};
+
+\node[card=PurpleStroke, minimum width=5.55cm, minimum height=4.00cm] (pipe) at (8.725, -8.20) {};
+\node[pill=PurpleBadge, anchor=north west] at ($(pipe.north west)+(0.20,-0.20)$) {6-STAGE PIPELINE};
+\node[anchor=north east] at ($(pipe.north east)+(-0.18,-0.12)$) {\includegraphics[width=0.88cm]{../icons/signing_shield.png}};
+\node[anchor=north west, text width=5.05cm, font=\scriptsize, text=TextDark] at ($(pipe.north west)+(0.20,-1.10)$) {
+    \textbf{\textcolor{PurpleBadge}{Observable Cancellable Stages}}\\[3pt]
+    $\bullet$ \texttt{01 resolving} $\rightarrow$ \texttt{02 provisioning}\\[2pt]
+    $\bullet$ \texttt{03 signing} $\rightarrow$ \texttt{04 installing}\\[2pt]
+    $\bullet$ \texttt{05 verifying} $\rightarrow$ \texttt{06 watchSync}\\[2pt]
+    $\bullet$ Structured \texttt{ErrorClassifier} notices
+};
+\node[anchor=south, font=\scriptsize, text=TextMuted] at ($(pipe.south)+(0,0.16)$)
+    {\texttt{Services/SigningPipeline.swift}};
+
+\node[card=AmberStroke, minimum width=5.55cm, minimum height=4.00cm] (quota) at (14.675, -8.20) {};
+\node[pill=AmberBadge, anchor=north west] at ($(quota.north west)+(0.20,-0.20)$) {QUOTA \& PROFILES};
+\node[anchor=north east] at ($(quota.north east)+(-0.18,-0.12)$) {\includegraphics[width=0.88cm]{../icons/quota_ring.png}};
+\node[anchor=north west, text width=5.05cm, font=\scriptsize, text=TextDark] at ($(quota.north west)+(0.20,-1.10)$) {
+    \textbf{\textcolor{AmberBadge}{Free-Tier Guardrails}}\\[3pt]
+    $\bullet$ Sliding-window \texttt{10 App IDs / 7 days} ledger\\[2pt]
+    $\bullet$ Preflight \texttt{3 active apps / device} check\\[2pt]
+    $\bullet$ \texttt{ProvisioningProfileParser} (\texttt{CMS/Plist}) + atomic JSON \texttt{StateStore}
+};
+\node[anchor=south, font=\scriptsize, text=TextMuted] at ($(quota.south)+(0,0.16)$)
+    {\texttt{QuotaTracker} + \texttt{StateStore}};
+
+\node[card=CoralStroke, minimum width=5.55cm, minimum height=4.00cm] (doc) at (20.625, -8.20) {};
+\node[pill=CoralBadge, anchor=north west] at ($(doc.north west)+(0.20,-0.20)$) {DOCTOR \& DEMO};
+\node[anchor=north east] at ($(doc.north east)+(-0.18,-0.12)$) {\includegraphics[width=0.88cm]{../icons/doctor_kit.png}};
+\node[anchor=north west, text width=5.05cm, font=\scriptsize, text=TextDark] at ($(doc.north west)+(0.20,-1.10)$) {
+    \textbf{\textcolor{CoralBadge}{Diagnostics \& Simulation}}\\[3pt]
+    $\bullet$ \texttt{DeviceDiscoveryService} (\texttt{devicectl})\\[2pt]
+    $\bullet$ \texttt{EnvironmentInspector} (Xcode, Dev Mode, identity, pairing)\\[2pt]
+    $\bullet$ First-class \texttt{--demo} ($60\times$ clock, 3 devices)
+};
+\node[anchor=south, font=\scriptsize, text=TextMuted] at ($(doc.south)+(0,0.16)$)
+    {\texttt{EnvironmentInspector} + \texttt{Demo/}};
+
+% ================= ROW 4: APPLE TOOLCHAIN -> WIRELESS TUNNEL -> DEVICES =================
+\node[card=IndigoStroke, minimum width=10.35cm, minimum height=3.05cm] (xcode) at (5.175, -12.38) {};
+\node[pill=IndigoBadge, anchor=north west] at ($(xcode.north west)+(0.24,-0.22)$) {APPLE OFFICIAL TOOLCHAIN $\cdot$ POSIX SUBPROCESS};
+\node[anchor=north east] at ($(xcode.north east)+(-0.24,-0.14)$) {\includegraphics[width=0.95cm]{../icons/xcode_tools.png}};
+\node[anchor=north west, text width=9.65cm, font=\scriptsize, text=TextDark] at ($(xcode.north west)+(0.24,-1.04)$) {\raggedright
+    $\bullet$ \texttt{xcodebuild -allowProvisioningUpdates} --- Refreshes 7-day Personal Team profile\\[2.5pt]
+    $\bullet$ \texttt{codesign -d --entitlements} \& \texttt{security cms -D} --- Verifies signing \& expiry\\[2.5pt]
+    $\bullet$ \texttt{xcrun devicectl device install app} --- In-place wireless install (preserves data)
+};
+
+\node[anchor=center] (wifi) at (11.70, -12.10) {\includegraphics[width=1.08cm]{../icons/wireless_deploy.png}};
+\node[elabel, anchor=north] at (11.70, -12.78) {LAN Tunnel};
+
+\node[card=EmeraldStroke, minimum width=10.35cm, minimum height=3.05cm] (devs) at (18.225, -12.38) {};
+\node[pill=EmeraldBadge, anchor=north west] at ($(devs.north west)+(0.24,-0.22)$) {MANAGED PERSONAL APPLE DEVICES};
+\node[anchor=north east] at ($(devs.north east)+(-0.24,-0.14)$) {\includegraphics[width=0.95cm]{../icons/apple_devices.png}};
+\node[anchor=north west, text width=9.65cm, font=\scriptsize, text=TextDark] at ($(devs.north west)+(0.24,-1.04)$) {\raggedright
+    $\bullet$ \textbf{iPhone (iOS)} \& \textbf{iPad (iPadOS)}: Direct wireless install ($\le 3$ active slots each)\\[2.5pt]
+    $\bullet$ \textbf{Apple Watch (watchOS)}: Companion delivery verified automatically via paired iPhone\\[2.5pt]
+    $\bullet$ \textbf{Reconnect Auto-Resume}: Queued jobs resume automatically on unlock / LAN rejoin
+};
+
+% ================= ROW 5: SECURITY & ARCHITECTURAL GUARANTEES =================
+\node[rectangle, rounded corners=6.5pt, fill=EmeraldFill, draw=EmeraldStroke, line width=1.05pt,
+      minimum width=23.40cm, minimum height=0.88cm] (footer) at (11.70, -14.62) {};
+\node[anchor=west, font=\sffamily\bfseries\footnotesize, text=EmeraldBadge] at ($(footer.west)+(0.30,0)$)
+    {Security \& Reliability Guarantees:};
+\node[anchor=west, font=\sffamily\scriptsize, text=TextDark] at ($(footer.west)+(5.15,0)$)
+    {Zero Apple ID Passwords / 2FA Stored (Xcode \& Keychain Only) $\cdot$ \texttt{SingleInstanceLock} $\cdot$ Injectable \texttt{Clock} \& \texttt{ProcessRunning}};
+\node[anchor=east, font=\sffamily\bfseries\scriptsize, text=EmeraldBadge] at ($(footer.east)+(-0.30,0)$)
+    {Zero Private APIs};
+
+% ================= ARROWS & DATAFLOWS =================
+\draw[biflow=TealStroke] (huds.south) -- (huds.south |- corebar.north)
+    node[elabel, pos=0.5] {Actions $\uparrow$ / \texttt{AppSnapshot} $\downarrow$};
+\draw[biflow=IndigoStroke] (wb.south) -- (wb.south |- corebar.north)
+    node[elabel, pos=0.5] {\texttt{RootStore} Stream};
+
+\draw[biflow=TealStroke] (sched.north |- corebar.south) -- (sched.north);
+\draw[biflow=PurpleStroke] (pipe.north |- corebar.south) -- (pipe.north);
+\draw[biflow=AmberStroke] (quota.north |- corebar.south) -- (quota.north);
+\draw[biflow=CoralStroke] (doc.north |- corebar.south) -- (doc.north);
+
+\draw[flow=PurpleStroke] (sched.east) -- (pipe.west);
+\draw[biflow=AmberStroke] (pipe.east) -- (quota.west);
+
+\draw[flow=IndigoStroke] ([xshift=-1.1cm]pipe.south) -- ([xshift=-1.1cm]pipe.south |- xcode.north)
+    node[elabel, pos=0.5] {\texttt{ProcessRunner}};
+\draw[biflow=CoralStroke] ([xshift=-0.6cm]doc.south) -- ([xshift=-0.6cm]doc.south |- devs.north)
+    node[elabel, pos=0.5] {\texttt{devicectl} Query};
+
+\draw[flow=EmeraldStroke] (xcode.east) -- ($(wifi.west)+(-0.08,0)$);
+\draw[flow=EmeraldStroke] ($(wifi.east)+(0.08,0)$) -- (devs.west);
+
+\end{tikzpicture}
+\end{document}
