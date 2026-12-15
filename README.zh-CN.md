@@ -34,9 +34,9 @@
 <br />
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="./docs/assets/hero-zh-dark.svg" />
-  <source media="(prefers-color-scheme: light)" srcset="./docs/assets/hero-zh-light.svg" />
-  <img alt="OmniSign 架构与刘海 HUD 总览" src="./docs/assets/hero-zh-dark.svg" width="900" />
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/orbit-nomad/OmniSign/assets/assets/hero-zh-dark.svg" />
+  <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/orbit-nomad/OmniSign/assets/assets/hero-zh-light.svg" />
+  <img alt="OmniSign 架构与刘海 HUD 总览" src="https://raw.githubusercontent.com/orbit-nomad/OmniSign/assets/assets/hero-zh-dark.svg" width="900" />
 </picture>
 
 </div>
@@ -52,17 +52,18 @@
 
 ## 🏗️ 系统框架架构
 
-下图完整呈现了 OmniSign 从三大原生 macOS 界面、纯 Swift 6 Actor 核心引擎（`OmniSignCore`）到 Apple 官方工具链与无线部署的端到端系统框架——由 LaTeX/TikZ 与定制矢量风格图标排版绘制（[`docs/assets/tex/framework.tex`](./docs/assets/tex/framework.tex) · [`docs/assets/framework.pdf`](./docs/assets/framework.pdf) · [`docs/assets/icons/`](./docs/assets/icons/)）。
+下图完整呈现了 OmniSign 从三大原生 macOS 界面、纯 Swift 6 Actor 核心引擎（`OmniSignCore`）到 Apple 官方工具链与无线部署的端到端系统框架——由 LaTeX/TikZ 与定制矢量风格图标排版绘制（[`assets/tex/framework.tex`](https://github.com/orbit-nomad/OmniSign/blob/assets/assets/tex/framework.tex) · [`assets/framework.pdf`](https://github.com/orbit-nomad/OmniSign/blob/assets/assets/framework.pdf) · [`assets/icons/`](https://github.com/orbit-nomad/OmniSign/tree/assets/assets/icons)）。
 
 <div align="center">
-  <img src="./docs/assets/framework.png" alt="OmniSign 系统框架架构图（LaTeX/TikZ 绘制）" width="100%" />
+  <img src="https://raw.githubusercontent.com/orbit-nomad/OmniSign/assets/assets/framework.png" alt="OmniSign 系统框架架构图（LaTeX/TikZ 绘制）" width="100%" />
 </div>
 
 <details>
 <summary><strong>重新编译 LaTeX 系统框架图</strong></summary>
 
 ```bash
-cd docs/assets/tex
+git fetch origin assets && git checkout assets
+cd assets/tex
 pdflatex -interaction=nonstopmode -output-directory=/tmp framework.tex
 cp /tmp/framework.pdf ../framework.pdf
 gs -dSAFER -dBATCH -dNOPAUSE -sDEVICE=png16m -r300 \
@@ -97,27 +98,27 @@ gs -dSAFER -dBATCH -dNOPAUSE -sDEVICE=png16m -r300 \
 <table>
   <tr>
     <td width="50%" align="center">
-      <img src="./docs/assets/ui-notch-hud.png" alt="OmniSign MacBook Notch HUD" width="100%" /><br />
+      <img src="https://raw.githubusercontent.com/orbit-nomad/OmniSign/assets/assets/ui-notch-hud.png" alt="OmniSign MacBook Notch HUD" width="100%" /><br />
       <sub><strong>Notch HUD（刘海吸附）</strong> — 无缝贴合 MacBook 物理刘海，呈现底部状态呼吸光、设备槽位筹码、6 阶段实时进度点与可操作提示卡片。</sub>
     </td>
     <td width="50%" align="center">
-      <img src="./docs/assets/ui-edge-pill.png" alt="OmniSign Edge HUD Pill" width="100%" /><br />
+      <img src="https://raw.githubusercontent.com/orbit-nomad/OmniSign/assets/assets/ui-edge-pill.png" alt="OmniSign Edge HUD Pill" width="100%" /><br />
       <sub><strong>Edge HUD Pill（边缘悬浮胶囊）</strong> — 吸附于屏幕边缘的胶囊式设备环，点击或悬停即弹出设备应用列表与一键续签操作。</sub>
     </td>
   </tr>
   <tr>
     <td width="50%" align="center">
-      <img src="./docs/assets/ui-workbench-overview.png" alt="OmniSign 主控台总览视图" width="100%" /><br />
+      <img src="https://raw.githubusercontent.com/orbit-nomad/OmniSign/assets/assets/ui-workbench-overview.png" alt="OmniSign 主控台总览视图" width="100%" /><br />
       <sub><strong>主控台 · 总览（Overview）</strong> — 实时 Mac 到设备拓扑流、7 天 App ID 3/4 配额圆环仪表与即将过期应用队列。</sub>
     </td>
     <td width="50%" align="center">
-      <img src="./docs/assets/ui-workbench-devices.png" alt="OmniSign 主控台设备与描述文件检查器" width="100%" /><br />
+      <img src="https://raw.githubusercontent.com/orbit-nomad/OmniSign/assets/assets/ui-workbench-devices.png" alt="OmniSign 主控台设备与描述文件检查器" width="100%" /><br />
       <sub><strong>主控台 · 设备与描述文件检查器</strong> — 实时展示每台设备 <code>X / 3</code> 活跃槽位、Apple Watch 伴随关系与右侧 <code>.mobileprovision</code> 检查器。</sub>
     </td>
   </tr>
 </table>
 
-> *由 Python 结合 macOS 原生字体与 SF Symbols 程序化渲染（[render_ui_showcase.py](./docs/assets/render_ui_showcase.py)），对应内置 `--demo` 演示场景。*
+> *由 Python 结合 macOS 原生字体与 SF Symbols 程序化渲染（[render_ui_showcase.py](https://github.com/orbit-nomad/OmniSign/blob/assets/assets/render_ui_showcase.py)），对应内置 `--demo` 演示场景。*
 
 ### 全局健康态与呼吸光语义
 
@@ -137,12 +138,12 @@ gs -dSAFER -dBATCH -dNOPAUSE -sDEVICE=png16m -r300 \
 
 <div align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="./docs/assets/pipeline-zh-dark.svg" />
-    <source media="(prefers-color-scheme: light)" srcset="./docs/assets/pipeline-zh-light.svg" />
-    <img alt="OmniSign 六阶段自动续签与无线部署流水线" src="./docs/assets/pipeline-zh-dark.svg" width="940" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/orbit-nomad/OmniSign/assets/assets/pipeline-zh-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/orbit-nomad/OmniSign/assets/assets/pipeline-zh-light.svg" />
+    <img alt="OmniSign 六阶段自动续签与无线部署流水线" src="https://raw.githubusercontent.com/orbit-nomad/OmniSign/assets/assets/pipeline-zh-dark.svg" width="940" />
   </picture>
   <br />
-  <sub>由 LaTeX / TikZ 源码直接编译渲染（<a href="./docs/assets/tex/pipeline-zh-dark.tex">深色源码</a> · <a href="./docs/assets/tex/pipeline-zh-light.tex">浅色源码</a>）。</sub>
+  <sub>由 LaTeX / TikZ 源码直接编译渲染（<a href="https://github.com/orbit-nomad/OmniSign/blob/assets/assets/tex/pipeline-zh-dark.tex">深色源码</a> · <a href="https://github.com/orbit-nomad/OmniSign/blob/assets/assets/tex/pipeline-zh-light.tex">浅色源码</a>）。</sub>
 </div>
 
 <br />
@@ -220,7 +221,6 @@ OmniSign/
 ├── DESIGN.md                          # 三表面前端交互规范、动效曲线与 Design Tokens
 ├── Resources/Info.plist               # LSUIElement 菜单栏常驻与本地网络权限配置
 ├── Scripts/bundle.sh                  # 一键编译、打包 .app 与 ad-hoc 签名脚本
-├── docs/assets/                       # LaTeX 系统框架图（tex/framework.tex、framework.pdf/png）、自定义图标 icons/、Hero SVG、UI 示意图与流水线矢量图
 ├── Sources/
 │   ├── OmniSignCore/                  # 纯核心引擎（零 AppKit / SwiftUI 依赖）
 │   │   ├── Models/                    # 设备、应用、描述文件、任务、错误、健康态模型

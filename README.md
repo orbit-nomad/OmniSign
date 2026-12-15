@@ -34,9 +34,9 @@
 <br />
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="./docs/assets/hero-en-dark.svg" />
-  <source media="(prefers-color-scheme: light)" srcset="./docs/assets/hero-en-light.svg" />
-  <img alt="OmniSign Architecture and Notch HUD Overview" src="./docs/assets/hero-en-dark.svg" width="900" />
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/orbit-nomad/OmniSign/assets/assets/hero-en-dark.svg" />
+  <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/orbit-nomad/OmniSign/assets/assets/hero-en-light.svg" />
+  <img alt="OmniSign Architecture and Notch HUD Overview" src="https://raw.githubusercontent.com/orbit-nomad/OmniSign/assets/assets/hero-en-dark.svg" width="900" />
 </picture>
 
 </div>
@@ -52,17 +52,18 @@
 
 ## 🏗️ Framework Architecture
 
-The diagram below shows OmniSign's end-to-end architecture across its three native macOS surfaces, pure Swift 6 actor core (`OmniSignCore`), official Apple developer toolchain, and wireless LAN deployment — typeset in LaTeX/TikZ with custom vector-style icons ([`docs/assets/tex/framework.tex`](./docs/assets/tex/framework.tex) · [`docs/assets/framework.pdf`](./docs/assets/framework.pdf) · [`docs/assets/icons/`](./docs/assets/icons/)).
+The diagram below shows OmniSign's end-to-end architecture across its three native macOS surfaces, pure Swift 6 actor core (`OmniSignCore`), official Apple developer toolchain, and wireless LAN deployment — typeset in LaTeX/TikZ with custom vector-style icons ([`assets/tex/framework.tex`](https://github.com/orbit-nomad/OmniSign/blob/assets/assets/tex/framework.tex) · [`assets/framework.pdf`](https://github.com/orbit-nomad/OmniSign/blob/assets/assets/framework.pdf) · [`assets/icons/`](https://github.com/orbit-nomad/OmniSign/tree/assets/assets/icons)).
 
 <div align="center">
-  <img src="./docs/assets/framework.png" alt="OmniSign Unified Apple Auto-Signing & Wireless Renewal Framework (LaTeX/TikZ)" width="100%" />
+  <img src="https://raw.githubusercontent.com/orbit-nomad/OmniSign/assets/assets/framework.png" alt="OmniSign Unified Apple Auto-Signing & Wireless Renewal Framework (LaTeX/TikZ)" width="100%" />
 </div>
 
 <details>
 <summary><strong>Recompile the LaTeX Framework Diagram</strong></summary>
 
 ```bash
-cd docs/assets/tex
+git fetch origin assets && git checkout assets
+cd assets/tex
 pdflatex -interaction=nonstopmode -output-directory=/tmp framework.tex
 cp /tmp/framework.pdf ../framework.pdf
 gs -dSAFER -dBATCH -dNOPAUSE -sDEVICE=png16m -r300 \
@@ -97,27 +98,27 @@ gs -dSAFER -dBATCH -dNOPAUSE -sDEVICE=png16m -r300 \
 <table>
   <tr>
     <td width="50%" align="center">
-      <img src="./docs/assets/ui-notch-hud.png" alt="OmniSign MacBook Notch HUD" width="100%" /><br />
+      <img src="https://raw.githubusercontent.com/orbit-nomad/OmniSign/assets/assets/ui-notch-hud.png" alt="OmniSign MacBook Notch HUD" width="100%" /><br />
       <sub><strong>Notch HUD</strong> — Wraps the physical MacBook notch with breathing status glow, live stage dots, device slot chips, and actionable notice cards.</sub>
     </td>
     <td width="50%" align="center">
-      <img src="./docs/assets/ui-edge-pill.png" alt="OmniSign Edge HUD Pill" width="100%" /><br />
+      <img src="https://raw.githubusercontent.com/orbit-nomad/OmniSign/assets/assets/ui-edge-pill.png" alt="OmniSign Edge HUD Pill" width="100%" /><br />
       <sub><strong>Edge HUD Pill</strong> — Dockable screen-edge capsule with circular expiry rings, instant device popover, and inline renewal progress.</sub>
     </td>
   </tr>
   <tr>
     <td width="50%" align="center">
-      <img src="./docs/assets/ui-workbench-overview.png" alt="OmniSign Main Workbench Overview" width="100%" /><br />
+      <img src="https://raw.githubusercontent.com/orbit-nomad/OmniSign/assets/assets/ui-workbench-overview.png" alt="OmniSign Main Workbench Overview" width="100%" /><br />
       <sub><strong>Main Workbench · Overview</strong> — Live Mac-to-device topology, 7-day App ID 3/4 quota gauge, and upcoming expiration queue.</sub>
     </td>
     <td width="50%" align="center">
-      <img src="./docs/assets/ui-workbench-devices.png" alt="OmniSign Main Workbench Devices and Inspector" width="100%" /><br />
+      <img src="https://raw.githubusercontent.com/orbit-nomad/OmniSign/assets/assets/ui-workbench-devices.png" alt="OmniSign Main Workbench Devices and Inspector" width="100%" /><br />
       <sub><strong>Main Workbench · Devices &amp; Inspector</strong> — Per-device <code>X / 3</code> active app slots, companion watch tracking, and <code>.mobileprovision</code> inspector.</sub>
     </td>
   </tr>
 </table>
 
-> *Rendered directly via Python + macOS system fonts & SF Symbols ([render_ui_showcase.py](./docs/assets/render_ui_showcase.py)), illustrating OmniSign's three native Liquid Glass surfaces with the built-in `--demo` scenario.*
+> *Rendered directly via Python + macOS system fonts & SF Symbols ([render_ui_showcase.py](https://github.com/orbit-nomad/OmniSign/blob/assets/assets/render_ui_showcase.py)), illustrating OmniSign's three native Liquid Glass surfaces with the built-in `--demo` scenario.*
 
 ### Unified Health & Breathing Glow Semantics
 
@@ -137,12 +138,12 @@ Every surface derives its color, icon, and breathing rhythm from a single priori
 
 <div align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="./docs/assets/pipeline-en-dark.svg" />
-    <source media="(prefers-color-scheme: light)" srcset="./docs/assets/pipeline-en-light.svg" />
-    <img alt="OmniSign 6-Stage Auto-Resign and Wireless Deployment Pipeline" src="./docs/assets/pipeline-en-dark.svg" width="940" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/orbit-nomad/OmniSign/assets/assets/pipeline-en-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/orbit-nomad/OmniSign/assets/assets/pipeline-en-light.svg" />
+    <img alt="OmniSign 6-Stage Auto-Resign and Wireless Deployment Pipeline" src="https://raw.githubusercontent.com/orbit-nomad/OmniSign/assets/assets/pipeline-en-dark.svg" width="940" />
   </picture>
   <br />
-  <sub>Rendered directly from LaTeX / TikZ source (<a href="./docs/assets/tex/pipeline-en-dark.tex">dark</a> · <a href="./docs/assets/tex/pipeline-en-light.tex">light</a>).</sub>
+  <sub>Rendered directly from LaTeX / TikZ source (<a href="https://github.com/orbit-nomad/OmniSign/blob/assets/assets/tex/pipeline-en-dark.tex">dark</a> · <a href="https://github.com/orbit-nomad/OmniSign/blob/assets/assets/tex/pipeline-en-light.tex">light</a>).</sub>
 </div>
 
 <br />
@@ -220,7 +221,6 @@ OmniSign/
 ├── DESIGN.md                          # Three-surface UI spec, spring physics, tokens & accessibility
 ├── Resources/Info.plist               # LSUIElement menu bar app & local network usage metadata
 ├── Scripts/bundle.sh                  # Release build, .app bundle assembly & ad-hoc codesign script
-├── docs/assets/                       # LaTeX framework (tex/framework.tex, framework.pdf/png), icons/, Hero SVGs, UI mockups & pipeline SVGs
 ├── Sources/
 │   ├── OmniSignCore/                  # Pure Swift 6 core library (zero AppKit / SwiftUI imports)
 │   │   ├── Models/                    # Device, SignedApp, Profile, Job, Error, HealthLevel & Snapshot types
