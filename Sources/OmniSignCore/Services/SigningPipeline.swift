@@ -111,7 +111,18 @@ public actor SigningPipeline {
               !app.configuration.hasPrefix("-") else {
             throw RenewalError.configurationInvalid("Invalid project path, scheme, or build configuration")
         }
-        let project = URL(fileURLWithPath: app.projectPath).standardizedFileURL
+        let original = URL(fileURLWithPath: app.projectPath).standardizedFileURL
+        let scratch = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let revision = app.revision ?? BuildRevision()
+        if revision.source != .workingCopy {
+            try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: false,
+                                                    attributes: [.posixPermissions: 0o700])
+        }
+        defer {
+            if revision.source != .workingCopy { try? FileManager.default.removeItem(at: scratch) }
+        }
+        let project = try await ProjectSource(runner: runner, store: store)
+            .prepare(original, target: revision, scratch: scratch)
         guard FileManager.default.fileExists(atPath: project.path) else {
             throw RenewalError.projectUnreadable(project.path)
         }

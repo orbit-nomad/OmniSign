@@ -4,6 +4,7 @@ public struct SignedApp: Sendable, Codable, Identifiable, Hashable {
     public var id: UUID
     public var bundleID: String
     public var displayName: String
+    public var revision: BuildRevision?
     public var projectPath: String          // .xcodeproj / .xcworkspace 绝对路径
     public var scheme: String
     public var configuration: String        // 默认 "Release"

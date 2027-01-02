@@ -648,6 +648,13 @@ final class RootStore {
         return profile
     }
 
+    func saveRevision(_ app: SignedApp, draft: SourceSnapshot.Draft?) async -> Bool {
+        guard canRenew, !isDemoMode, let scheduler else { return false }
+        let session = sessionID
+        let saved = await scheduler.saveRevision(for: app, draft: draft)
+        return isCurrent(session) && saved
+    }
+
     func saveApp(_ app: SignedApp) {
         guard canRenew, let scheduler else { return }
         runInSession { [self] session in

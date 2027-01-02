@@ -16,6 +16,8 @@ struct DevicesAppsView: View {
         }
     }
 
+    @ViewState private var removingCopy = false
+
     var body: some View {
         ScrollViewReader { proxy in
             VStack(alignment: .leading, spacing: OS.Space.l) {
@@ -202,8 +204,14 @@ struct DevicesAppsView: View {
                     NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: app.projectPath)])
                 }
                 .disabled(store.isDemoMode || app.projectPath.isEmpty)
-                Button("从管理中移除", role: .destructive) { store.removeApp(app) }
+                Button("从管理中移除", role: .destructive) {
+                    if app.revision?.snapshot != nil { removingCopy = true }
+                    else { store.removeApp(app) }
+                }
                     .disabled(!store.canRenew || entry.job?.isActive == true)
+            }
+            .confirmationDialog("移除项目并删除固定的副本？", isPresented: $removingCopy, titleVisibility: .visible) {
+                Button("移除", role: .destructive) { store.removeApp(app) }
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
@@ -220,11 +228,68 @@ private struct ProfileInspector: View {
     @ViewState private var profile: ProvisioningProfileInfo?
     @ViewState private var profileError: String?
     @ViewState private var draft: SignedApp
+    @ViewState private var revision: BuildRevision
+    @ViewState private var history: ProjectSource.History?
+    @ViewState private var pendingCopy: SourceSnapshot.Draft?
+    @ViewState private var picking = false
+    @ViewState private var busy = false
+    @ViewState private var message: String?
+
+    private var project: URL { URL(fileURLWithPath: draft.projectPath) }
+
+    private var ready: Bool {
+        switch revision.source {
+        case .workingCopy: true
+        case .snapshot: revision.snapshot != nil
+        default: history?.supports(revision.source) == true && !revision.reference.isEmpty
+        }
+    }
+
+    private func prepareCopy() {
+        busy = true
+        message = nil
+        Task {
+            defer { busy = false }
+            do {
+                let copy = try await SourceSnapshot.capture(project: project)
+                pendingCopy = copy
+                revision.snapshot = copy.snapshot
+            } catch { message = error.localizedDescription }
+        }
+    }
+
+    private func save() {
+        if store.isDemoMode {
+            store.saveApp(draft)
+            return
+        }
+        busy = true
+        message = nil
+        Task {
+            defer { busy = false }
+            do {
+                let hash = try await ProjectSource().resolve(project: project, source: revision.source, ref: revision.reference)
+                if revision.source == .tag || revision.source == .commit {
+                    if let pin = revision.pinnedCommit, pin != hash {
+                        message = "所选版本已发生变化，请重新选择。"
+                        return
+                    }
+                    revision.pinnedCommit = hash
+                }
+                draft.revision = revision
+                if await store.saveRevision(draft, draft: pendingCopy) {
+                    pendingCopy = nil
+                    message = "已保存"
+                } else { message = "无法保存构建设置。" }
+            } catch { message = "无法读取版本，请检查项目和所选引用。" }
+        }
+    }
 
     init(store: RootStore, app: SignedApp) {
         self.store = store
         self.app = app
         _draft = State(initialValue: app)
+        _revision = State(initialValue: app.revision ?? BuildRevision())
     }
 
     var body: some View {
@@ -253,14 +318,52 @@ private struct ProfileInspector: View {
                 TextField("项目路径", text: $draft.projectPath)
                 TextField("Scheme", text: $draft.scheme)
                 TextField("配置", text: $draft.configuration)
-                Button("保存") {
-                    var updated = app
-                    updated.projectPath = draft.projectPath
-                    updated.scheme = draft.scheme
-                    updated.configuration = draft.configuration
-                    store.saveApp(updated)
+                if !store.isDemoMode {
+                    Picker("构建来源", selection: Binding(get: { revision.source }, set: { choice in
+                        guard choice != revision.source else { return }
+                        revision = BuildRevision(source: choice)
+                        pendingCopy = nil
+                        message = nil
+                    })) {
+                        ForEach(history?.choices(preserving: revision.source) ?? [revision.source], id: \.self) {
+                            Text($0.title).tag($0)
+                        }
+                    }
+                    if revision.source == .snapshot {
+                        Text("将项目所在文件夹的源代码复制到本机，续签时使用该副本。")
+                            .font(OS.Font.caption).foregroundStyle(.secondary)
+                        if let copy = revision.snapshot { Text(copy.title) }
+                        Button("创建副本", action: prepareCopy).disabled(draft.projectPath.isEmpty)
+                    } else if revision.source != .workingCopy {
+                        Button(revision.reference.isEmpty ? "选择版本…" : revision.reference) { picking = true }
+                            .disabled(history?.supports(revision.source) != true)
+                        if history?.supports(revision.source) == false { Text("所选 Git 引用不可用。") }
+                    }
                 }
-                .disabled(!store.canRenew || draft.scheme.isEmpty || draft.projectPath.isEmpty)
+                if let message { Text(message).font(OS.Font.caption) }
+                Button("保存", action: save)
+                    .disabled(!store.canRenew || !ready || draft.scheme.isEmpty || draft.projectPath.isEmpty)
+            }
+            .disabled(busy)
+            .onChange(of: draft.projectPath) {
+                history = nil
+                revision = BuildRevision()
+                pendingCopy = nil
+                message = nil
+            }
+            .task(id: draft.projectPath) {
+                guard !store.isDemoMode, draft.projectPath.hasPrefix("/") else { return }
+                let result = await ProjectSource().history(project: project)
+                if !Task.isCancelled { history = result }
+            }
+            .sheet(isPresented: $picking) {
+                if let history {
+                    RevisionPicker(project: project, scheme: draft.scheme, configuration: draft.configuration,
+                                   history: history, source: revision.source, reference: revision.reference) { value, _ in
+                        revision = BuildRevision(source: revision.source, reference: value)
+                        message = nil
+                    }
+                }
             }
             Section("最近续签") {
                 ForEach(store.jobs.filter { $0.appID == app.id }.prefix(OS.Metric.urgentRows)) { job in
