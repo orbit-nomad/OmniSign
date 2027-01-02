@@ -1,7 +1,6 @@
 import AppKit
 import OmniSignCore
 import SwiftUI
-import UniformTypeIdentifiers
 
 struct DevicesAppsView: View {
     let store: RootStore
@@ -288,6 +287,8 @@ private struct AddAppView: View {
     let store: RootStore
     @Environment(\.dismiss) private var dismiss
     @ViewState private var projectPath = ""
+    @ViewState private var candidates: [URL] = []
+    @ViewState private var selectionError: String?
     @ViewState private var name = ""
     @ViewState private var bundle = ""
     @ViewState private var scheme = ""
@@ -305,14 +306,22 @@ private struct AddAppView: View {
             LabeledContent("Xcode 项目") {
                 Button(projectPath.isEmpty ? "选择项目…" : URL(fileURLWithPath: projectPath).lastPathComponent) {
                     let panel = NSOpenPanel()
-                    panel.allowedContentTypes = ["xcodeproj", "xcworkspace"].compactMap { UTType(filenameExtension: $0) }
+                    panel.canChooseFiles = true
+                    panel.canChooseDirectories = true
                     panel.treatsFilePackagesAsDirectories = false
-                    if panel.runModal() == .OK, let url = panel.url {
-                        projectPath = url.path
-                        if name.isEmpty { name = url.deletingPathExtension().lastPathComponent }
-                    }
+                    panel.allowsMultipleSelection = false
+                    panel.prompt = "选取"
+                    panel.message = "请选择 .xcodeproj、.xcworkspace 或其所在文件夹。"
+                    if panel.runModal() == .OK, let url = panel.url { acceptProject(url) }
                 }
             }
+            if !candidates.isEmpty {
+                Picker("在文件夹中找到的项目", selection: $projectPath) {
+                    Text("选择…").tag("")
+                    ForEach(candidates, id: \.self) { Text($0.lastPathComponent).tag($0.path) }
+                }
+            }
+            if let selectionError { Text(selectionError).foregroundStyle(.red) }
             AdaptiveGlassContainer(spacing: OS.Space.s) {
                 HStack {
                     Spacer()
@@ -332,5 +341,26 @@ private struct AddAppView: View {
         .formStyle(.grouped)
         .padding(OS.Space.l)
         .frame(width: OS.Metric.onboardingWidth)
+        .onChange(of: projectPath) { previous, current in
+            let previousName = URL(fileURLWithPath: previous).deletingPathExtension().lastPathComponent
+            guard name.isEmpty || (!previous.isEmpty && name == previousName) else { return }
+            name = current.isEmpty ? "" : URL(fileURLWithPath: current).deletingPathExtension().lastPathComponent
+        }
+    }
+
+    private func acceptProject(_ url: URL) {
+        selectionError = nil
+        candidates = []
+        projectPath = ""
+        do {
+            let projects = try ProjectSelection.candidates(at: url)
+            if projects.isEmpty {
+                selectionError = "未在此处找到 Xcode 项目或工作区。"
+            } else if projects.count == 1 {
+                projectPath = projects[0].path
+            } else {
+                candidates = projects
+            }
+        } catch { selectionError = error.localizedDescription }
     }
 }
