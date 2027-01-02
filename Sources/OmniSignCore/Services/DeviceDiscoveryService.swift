@@ -28,6 +28,24 @@ public actor DeviceDiscoveryService: DeviceProviding {
         return try Self.decodeJSON(result)
     }
 
+    /// A closed CoreDevice tunnel can be opened on demand, even over Wi-Fi.
+    func probe(_ device: ManagedDevice) async throws -> Bool {
+        let data = try await deviceJSON(runner: runner,
+            arguments: ["device", "info", "lockState", "--device", device.udid], timeout: .seconds(25))
+        struct Reply: Decodable {
+            struct Status: Decodable {
+                let deviceIdentifier: String
+                let passcodeRequired: Bool
+            }
+            let result: Status
+        }
+        let status = try JSONDecoder().decode(Reply.self, from: data).result
+        guard status.deviceIdentifier.caseInsensitiveCompare(device.udid) == .orderedSame else {
+            throw RenewalError.deviceUnreachable
+        }
+        return status.passcodeRequired
+    }
+
     deinit { monitor?.cancel() }
 
     public func startMonitoring(interval: Duration = .seconds(20)) -> AsyncStream<[ManagedDevice]> {

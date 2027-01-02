@@ -1,22 +1,18 @@
 import AppKit
+import OmniSignCore
 import SwiftUI
 
 @main @MainActor
-struct OmniSignApp: App {
-    @NSApplicationDelegateAdaptor(OmniSignDelegate.self) private var delegate
-
-    var body: some Scene {
-        let store = delegate.store
-        let status = store.health(at: store.now)
-        MenuBarExtra("OmniSign", systemImage: status == .unknown ? "signature" : HealthPresentation(status).symbol) {
-            MenuBarControls(store: store)
-        }
+final class OmniSignDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
+    static func main() {
+        let app = NSApplication.shared
+        let delegate = OmniSignDelegate()
+        app.delegate = delegate
+        withExtendedLifetime(delegate) { app.run() }
     }
-}
 
-@MainActor
-final class OmniSignDelegate: NSObject, NSApplicationDelegate {
     let store = RootStore()
+    private var statusMenu: StatusMenu?
     private var hud: HUDPanelController?
     private var workbenchWindow: NSWindow?
     private var terminationCleanup: Task<Void, Never>?
@@ -24,9 +20,12 @@ final class OmniSignDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
+        NSApp.mainMenu = ApplicationMenu.make(store: store)
         let controller = HUDPanelController(store: store)
         hud = controller
         store.showWorkbench = { [weak self] in self?.showWorkbench() }
+        statusMenu = StatusMenu(store: store)
+        statusMenu?.install()
         store.start()
         if store.showWorkbenchAtLaunch { store.openWorkbench() }
         installWorkbenchShortcuts()
@@ -62,7 +61,7 @@ final class OmniSignDelegate: NSObject, NSApplicationDelegate {
             guard let self, event.window === workbenchWindow,
                   event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
                   let key = event.charactersIgnoringModifiers else { return event }
-            if key == "," { store.openWorkbench(.settings) }
+            if key == "r" { store.scan() }
             else if key == "l" { store.openWorkbench(.logs) }
             else if let number = Int(key), WorkbenchSection.allCases.indices.contains(number - 1) {
                 store.openWorkbench(WorkbenchSection.allCases[number - 1])
@@ -71,12 +70,29 @@ final class OmniSignDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+
     private func showWorkbench() {
-        if let workbenchWindow {
-            if workbenchWindow.isMiniaturized { workbenchWindow.deminiaturize(nil) }
-            workbenchWindow.makeKeyAndOrderFront(nil)
-            return
+        if NSApp.activationPolicy() != .regular { NSApp.setActivationPolicy(.regular) }
+        let window = workbenchWindow ?? makeWorkbench()
+        workbenchWindow = window
+        if NSApp.isHidden { NSApp.unhide(nil) }
+        if window.isMiniaturized { window.deminiaturize(nil) }
+        window.makeKeyAndOrderFront(nil)
+        NSApp.activate()
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        guard let window = notification.object as? NSWindow, window === workbenchWindow else { return }
+        // Wait for AppKit to finish closing, and ignore a close followed by an immediate reopen.
+        DispatchQueue.main.async { [weak self] in
+            guard let self, let panel = self.workbenchWindow, !panel.isVisible, !panel.isMiniaturized,
+                  self.terminationTimeout == nil else { return }
+            NSApp.setActivationPolicy(.accessory)
         }
+    }
+
+    private func makeWorkbench() -> NSWindow {
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: OS.Metric.windowWidth, height: OS.Metric.windowHeight),
             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
@@ -88,18 +104,23 @@ final class OmniSignDelegate: NSObject, NSApplicationDelegate {
             window.titlebarAppearsTransparent = true
             window.toolbarStyle = .unified
         }
+        window.delegate = self
+        window.hidesOnDeactivate = false
+        window.isRestorable = false
         window.isReleasedWhenClosed = false
         window.contentMinSize = CGSize(width: OS.Metric.minimumWidth, height: OS.Metric.minimumHeight)
         let hosting = NSHostingController(rootView: WorkbenchView(store: store))
         hosting.sizingOptions = []
         window.contentViewController = hosting
-        if !window.setFrameUsingName("OmniSign.WorkbenchWindow") {
+        let frameName = "OmniSign.WorkbenchWindow"
+        let restored = window.setFrameUsingName(frameName)
+        if !restored || window.frame.width < OS.Metric.minimumWidth || window.frame.height < OS.Metric.minimumHeight {
             window.setContentSize(CGSize(width: OS.Metric.windowWidth, height: OS.Metric.windowHeight))
             window.center()
+            window.saveFrame(usingName: frameName)
         }
-        window.setFrameAutosaveName("OmniSign.WorkbenchWindow")
-        workbenchWindow = window
-        window.makeKeyAndOrderFront(nil)
+        window.setFrameAutosaveName(frameName)
+        return window
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
@@ -122,34 +143,8 @@ final class OmniSignDelegate: NSObject, NSApplicationDelegate {
         terminationCleanup?.cancel()
         terminationCleanup = nil
         if let shortcutMonitor { NSEvent.removeMonitor(shortcutMonitor) }
+        statusMenu?.stop()
         hud?.stop()
         app.reply(toApplicationShouldTerminate: true)
-    }
-}
-
-private struct MenuBarControls: View {
-    let store: RootStore
-
-    var body: some View {
-        let status = HealthPresentation(store.health(at: store.now))
-        Text("\(status.label) · \(store.devices.count) 台设备\(store.isDemoMode ? " · DEMO" : "")")
-        Text("最短剩余 \(Formatting.countdown(store.shortest(in: store.placements)?.remaining(at: store.now)))")
-        Divider()
-        Button("立即全部续签", systemImage: "arrow.clockwise") { store.renewAll() }
-            .disabled(!store.canRenew || store.snapshot.apps.isEmpty)
-        Button("打开主控台", systemImage: "macwindow") { store.openWorkbench() }
-            .keyboardShortcut("o", modifiers: .command)
-        Button("设置…", systemImage: "gearshape") { store.openWorkbench(.settings) }
-            .keyboardShortcut(",", modifiers: .command)
-        Menu("HUD 模式") {
-            Picker("HUD 模式", selection: Binding(get: { store.hudMode }, set: { store.hudMode = $0 })) {
-                ForEach(HUDMode.allCases) { Label($0.title, systemImage: $0.symbol).tag($0) }
-            }
-        }
-        Toggle("演示模式", isOn: Binding(get: { store.isDemoMode }, set: store.switchDemo))
-            .disabled(store.isSwitching)
-        Divider()
-        Button("退出 OmniSign", systemImage: "power") { NSApp.terminate(nil) }
-            .keyboardShortcut("q", modifiers: .command)
     }
 }

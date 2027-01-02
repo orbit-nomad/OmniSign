@@ -4,11 +4,10 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct DevicesAppsView: View {
-    let store: RootStore
+    @Bindable var store: RootStore
     let search: String
     @ViewState private var platform: ManagedDevice.Platform?
     @ViewState private var inspectorAppID: UUID?
-    @ViewState private var addApp = false
 
     private var visibleDevices: [ManagedDevice] {
         store.devices.filter { device in
@@ -30,9 +29,10 @@ struct DevicesAppsView: View {
                         .pickerStyle(.segmented)
                         .labelsHidden()
                         Spacer()
-                        Button("添加 App…", systemImage: "plus") { addApp = true }
+                        RefreshDevicesButton(store: store).omniGlassButton()
+                        Button("添加 App…", systemImage: "plus") { store.addProject() }
                             .omniGlassButton()
-                            .disabled(!store.canRenew)
+                            .disabled(!store.canAddApp)
                     }
                 }
                 CountdownTimeline(store: store, expiration: store.shortest(in: store.placements)?.expiration) { now in
@@ -74,7 +74,7 @@ struct DevicesAppsView: View {
                 }
             }
         }
-        .sheet(isPresented: $addApp) {
+        .sheet(isPresented: $store.showAdd) {
             AddAppView(store: store)
         }
         .inspector(isPresented: Binding(get: { inspectorAppID != nil }, set: { if !$0 { inspectorAppID = nil } })) {

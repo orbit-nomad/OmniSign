@@ -15,6 +15,7 @@ public actor RenewalScheduler {
     private var lastMonotonic: TimeInterval?
     private var online: Set<UUID> = []
     private var lockRetryAfter: [UUID: Date] = [:]
+    private var refreshingStatus = false
     private var evaluating = false
     private var deviceRefresh: Task<Void, Never>?
     private var initialProbe: Task<EnvironmentReport, Never>?
@@ -132,6 +133,7 @@ public actor RenewalScheduler {
         lockRetryAfter.removeAll()
         lastMonotonic = nil
         evaluating = false
+        refreshingStatus = false
         deviceRefresh?.cancel()
         deviceRefresh = nil
         initialProbe?.cancel()
@@ -194,6 +196,37 @@ public actor RenewalScheduler {
             cancelQueuedJob(at: index)
         }
         value.devices = DeviceDiscoveryService.inferWatchCompanions(devices: value.devices, apps: apps)
+        await commit()
+    }
+
+    /// Refresh the displayed status without scheduling work or advancing the automatic check.
+    public func refreshStatus() async throws {
+        guard ready, !isReadOnly, !refreshingStatus else { return }
+        let session = generation
+        refreshingStatus = true
+        defer { if session == generation { refreshingStatus = false } }
+        let devices = try await backend.discoverDevices()
+        let now = await clock.now
+        guard session == generation, !Task.isCancelled else { return }
+        applyDiscovery(devices, at: now, session: session, statusOnly: true)
+        publish(.snapshotChanged(value))
+
+        if let live = backend as? LiveRenewalBackend {
+            await withTaskGroup(of: (UUID, Bool?).self) { group in
+                for device in devices where device.isPaired && device.lastSeenAt == nil {
+                    group.addTask { (device.id, try? await live.discovery.probe(device)) }
+                }
+                for await (id, locked) in group {
+                    let checkedAt = await clock.now
+                    guard session == generation, !Task.isCancelled else { group.cancelAll(); return }
+                    guard let locked, let i = value.devices.firstIndex(where: { $0.id == id && $0.isPaired }) else { continue }
+                    value.devices[i].lastSeenAt = checkedAt
+                    value.devices[i].isLocked = locked
+                    publish(.snapshotChanged(value))
+                }
+            }
+        }
+        guard session == generation, !Task.isCancelled else { return }
         await commit()
     }
 
@@ -347,23 +380,23 @@ public actor RenewalScheduler {
         await refresh.value
     }
 
-    private func applyDiscovery(_ discovered: [ManagedDevice]?, at now: Date, session: UUID) {
+    private func applyDiscovery(_ discovered: [ManagedDevice]?, at now: Date, session: UUID, statusOnly: Bool = false) {
         guard session == generation else { return }
-        defer { deviceRefresh = nil }
+        defer { if !statusOnly { deviceRefresh = nil } }
         guard let discovered else { return }
         var devices = DeviceDiscoveryService.inferWatchCompanions(devices: discovered, apps: value.apps)
         for index in devices.indices { devices[index].lastObservedAt = now }
         let detected = Set(devices.lazy.map(\.id))
         let current = Set(devices.filter { $0.isPaired && $0.lastSeenAt != nil && $0.isLocked != true }.map(\.id))
         let recovered = current.subtracting(online)
-        online = current
+        if !statusOnly { online = current }
         let activeDevices = Set(value.jobs.lazy.filter { self.running[$0.id] != nil }.map(\.deviceID))
         let cutoff = now.addingTimeInterval(-30 * 86_400)
         var retired = Set<UUID>()
         for previous in value.devices where !detected.contains(previous.id) {
             var offline = previous
             let lastObserved = previous.lastObservedAt ?? previous.lastSeenAt ?? now
-            guard lastObserved > cutoff || activeDevices.contains(previous.id) else {
+            guard statusOnly || lastObserved > cutoff || activeDevices.contains(previous.id) else {
                 retired.insert(previous.id)
                 continue
             }
@@ -372,6 +405,7 @@ public actor RenewalScheduler {
             devices.append(offline)
         }
         value.devices = devices
+        guard !statusOnly else { return }
         if !retired.isEmpty {
             for id in retired { lockRetryAfter.removeValue(forKey: id) }
             for job in value.jobs where retired.contains(job.deviceID) {

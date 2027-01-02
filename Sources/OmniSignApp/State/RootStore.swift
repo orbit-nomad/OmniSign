@@ -98,7 +98,6 @@ final class RootStore {
     private(set) var isDemoMode: Bool
     private(set) var clock = SystemClock()
     private var demoClock: DemoClock?
-    private var scanDevices: [ManagedDevice]?
     private var quotaLedger: QuotaTracker.Ledger?
     private var transientNotices: [Notice] = []
     private var dismissed: Set<UUID> = []
@@ -133,6 +132,7 @@ final class RootStore {
         selectedSection = next
         isNavigatingHistory = false
     }
+    var showAdd = false
     var showDeveloperGuide = false
     @ObservationIgnored var showWorkbench: (() -> Void)?
 
@@ -225,7 +225,7 @@ final class RootStore {
     }
 
     var now: Date { demoClock?.now ?? clock.now }
-    var devices: [ManagedDevice] { scanDevices ?? snapshot.devices }
+    var devices: [ManagedDevice] { snapshot.devices }
     var jobs: [RenewalJob] { snapshot.jobs }
     var running: [RenewalJob] { jobs.filter { $0.runningStage != nil } }
     var diagnostics: [DiagnosticCheck] {
@@ -301,7 +301,7 @@ final class RootStore {
     }
 
     func switchDemo(_ enabled: Bool) {
-        guard !isClosing, enabled != isDemoMode, transition == nil else { return }
+        guard canSwitchMode, !isClosing, enabled != isDemoMode, transition == nil else { return }
         isSwitching = true
         transition = Task { [weak self] in
             guard let self else { return }
@@ -397,7 +397,6 @@ final class RootStore {
         for task in pending { await task.value }
         _ = await closed
         environment = nil
-        scanDevices = nil
         quotaLedger = nil
         isChecking = false
         isScanning = false
@@ -423,7 +422,6 @@ final class RootStore {
         case .snapshotChanged(let incoming):
             let refreshed = incoming.lastEvaluationAt != snapshot.lastEvaluationAt
             snapshot = incoming
-            scanDevices = nil
             if refreshed { refreshQuota() }
             for job in incoming.jobs.reversed() where seenJobs[job.id] != job.state {
                 if seenJobs[job.id] != nil { notifyFailure(job) }
@@ -554,6 +552,15 @@ final class RootStore {
         return false
     }
 
+    var canAddApp: Bool { canRenew && !isDemoMode }
+    var canSwitchMode: Bool { !isSwitching && running.isEmpty && !CommandLine.arguments.contains("--demo") }
+
+    func addProject() {
+        guard canAddApp else { return }
+        showAdd = true
+        openWorkbench(.devices)
+    }
+
     func openWorkbench(_ section: WorkbenchSection? = nil, device: UUID? = nil) {
         if let section { selectedSection = section }
         if let device { selectedDeviceID = device }
@@ -568,25 +575,24 @@ final class RootStore {
         runInSession { _ in await scheduler.evaluate(trigger: .wake) }
     }
 
+    var canRefresh: Bool { canRenew && !isScanning }
+
     func scan() {
-        guard let backend, !isScanning, !isSwitching else { return }
-        let scheduler = scheduler
+        guard canRefresh, let scheduler else { return }
         isScanning = true
         runInSession { [self] session in
+            defer { if isCurrent(session) { isScanning = false } }
             do {
-                let found = try await backend.discoverDevices()
+                try await scheduler.refreshStatus()
+                let result = await scheduler.snapshot()
                 guard isCurrent(session) else { return }
-                scanDevices = DeviceDiscoveryService.inferWatchCompanions(devices: found, apps: snapshot.apps)
-                log("扫描完成 · \(found.count) 台设备")
-                await scheduler?.evaluate(trigger: .manual)
-                guard isCurrent(session) else { return }
+                let connected = result.devices.count { $0.lastSeenAt != nil }
+                apply(.toast("在线设备 · \(connected)/\(result.devices.count)"))
             } catch {
                 guard isCurrent(session) else { return }
-                log("设备扫描失败", kind: .failure, detail: error.localizedDescription)
-                apply(.notice(Notice(kind: .warning, title: "设备扫描失败", body: "请检查设备连接与 Xcode 工具链。",
+                apply(.notice(Notice(kind: .warning, title: "无法扫描设备", body: "请检查设备连接和 Xcode。",
                                      actions: [.openWorkbench], dedupeKey: "manual-scan", createdAt: now)))
             }
-            isScanning = false
         }
     }
 

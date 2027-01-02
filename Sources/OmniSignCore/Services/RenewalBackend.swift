@@ -19,7 +19,7 @@ public extension RenewalBackend {
 public struct LiveRenewalBackend: RenewalBackend {
     public let isDemo = false
     private let inspector: EnvironmentInspector
-    private let discovery: DeviceDiscoveryService
+    let discovery: DeviceDiscoveryService
     private let pipeline: SigningPipeline
 
     public init(inspector: EnvironmentInspector, discovery: DeviceDiscoveryService, pipeline: SigningPipeline) {

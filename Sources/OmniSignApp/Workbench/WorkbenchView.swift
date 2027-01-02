@@ -178,16 +178,11 @@ struct WorkbenchView: View {
         }
 
         ToolbarItemGroup(placement: .primaryAction) {
-            Button("扫描设备", systemImage: "antenna.radiowaves.left.and.right") {
-                store.scan()
-            }
-            .disabled(store.isScanning || store.isSwitching)
-            .help("扫描无线及有线已配对设备")
+            RefreshDevicesButton(store: store)
 
-            Button("全部续签", systemImage: "arrow.clockwise") {
+            Button("全部续签", systemImage: "signature") {
                 store.renewAll()
             }
-            .keyboardShortcut("r", modifiers: .command)
             .disabled(!store.canRenew || store.snapshot.apps.isEmpty)
             .help("立即续签全部托管 App")
         }
