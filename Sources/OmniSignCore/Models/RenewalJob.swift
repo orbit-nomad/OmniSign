@@ -9,6 +9,9 @@ public struct RenewalJob: Sendable, Codable, Identifiable, Hashable {
     public var trigger: RenewalTrigger
     public var attempt: Int          // 已尝试次数（0 为首次）
     public var lastChance: Bool? = nil
+    public var phoneOnly: Bool? = nil
+    public var isPhoneOnly: Bool { phoneOnly == true }
+    var isManualPhoneRenewal: Bool { trigger == .manual && isPhoneOnly }
     public var isLastChance: Bool { lastChance == true }
 
     public init(id: UUID = UUID(),

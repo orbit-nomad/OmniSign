@@ -31,9 +31,10 @@ struct HealthPresentation {
         case .renewing:
             (color, contrastColor, glow, symbol, label, period, base, amplitude, blur) =
                 (Status.renewing, Status.renewingContrast, Glow.renewing, "arrow.triangle.2.circlepath", "续签中", 1.2, 0.30, 0.40, 14)
-        case .unknown:
+        case .unknown, .unverified:
+            let text = level == .unverified ? "待验证" : "暂无状态"
             (color, contrastColor, glow, symbol, label, period, base, amplitude, blur) =
-                (Status.neutral, Status.neutral, .clear, "questionmark.circle", "暂无状态", 0, 0, 0, 0)
+                (Status.neutral, Status.neutral, .clear, "questionmark.circle", text, 0, 0, 0, 0)
         }
     }
 }

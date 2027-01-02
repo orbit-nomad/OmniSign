@@ -15,6 +15,14 @@ public actor StateStore {
             .appendingPathComponent(directory.lastPathComponent + "-Demo") : directory
     }
 
+    public func saveReceipt(_ receipt: InstallReceipt, appID: UUID) throws {
+        try write(receipt, name: "receipts/\(appID)/\(receipt.deviceID).json")
+    }
+
+    public func receipt(appID: UUID, deviceID: UUID) throws -> InstallReceipt? {
+        try read(InstallReceipt.self, name: "receipts/\(appID)/\(deviceID).json")
+    }
+
     public func loadSnapshot(recoverCorruption: Bool = true) throws -> SchedulerSnapshot {
         let main = try read(SchedulerSnapshot.self, name: "state.json", recoverCorruption: recoverCorruption)
         var snapshot: SchedulerSnapshot

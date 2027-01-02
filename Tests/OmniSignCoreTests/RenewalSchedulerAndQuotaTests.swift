@@ -278,7 +278,7 @@ struct RenewalSchedulerTests: Sendable {
         await finishScheduler(fixture)
     }
 
-    @Test("New paired devices use the fallback expiry when older device expiries already exist")
+    @Test("New paired devices are not implicitly enrolled using an older device expiry")
     func newDeviceWithExistingExpirations() async throws {
         let fixture = try await makeSchedulerFixture(expirationOffset: 3600)
         await fixture.scheduler.start()
@@ -289,10 +289,10 @@ struct RenewalSchedulerTests: Sendable {
         await fixture.backend.setDevices([fixture.device, second])
         await fixture.clock.advance(by: .seconds(6 * 86_400))
         await fixture.scheduler.evaluate(trigger: .timer)
-        #expect(await eventually { await fixture.backend.renewDeviceIDs.contains(second.id) })
-        #expect(await eventually {
-            await fixture.scheduler.snapshot().apps.first?.deviceExpirations?[second.id] != nil
-        })
+        await fixture.scheduler.renewAll()
+        await fixture.scheduler.renew(appID: fixture.app.id, deviceID: second.id)
+        #expect(await fixture.scheduler.snapshot().jobs.allSatisfy { $0.deviceID == fixture.device.id })
+        #expect(await fixture.scheduler.snapshot().apps.first?.deviceExpirations?[second.id] == nil)
         await finishScheduler(fixture)
     }
 

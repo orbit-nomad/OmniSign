@@ -1,6 +1,10 @@
 import Foundation
 
 public struct SignedApp: Sendable, Codable, Identifiable, Hashable {
+    public var verificationPending: Bool?
+    public var destination: Destination?
+    public var phoneReceipt: InstallReceipt?
+    public var watchReceipt: InstallReceipt?
     public var id: UUID
     public var bundleID: String
     public var displayName: String

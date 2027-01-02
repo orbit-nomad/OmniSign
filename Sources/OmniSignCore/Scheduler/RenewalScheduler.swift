@@ -90,10 +90,23 @@ public actor RenewalScheduler {
         }
         guard session == generation else { return }
         if isReadOnly {
-            addNotice(title: "OmniSign 当前为只读模式", key: "instance-locked")
+            addNotice(title: "OmniSign 处于只读模式", key: "instance-locked")
             publish(.snapshotChanged(value))
             return
         }
+        // Only the instance holding the live store lock can touch Xcode's profile cache.
+        if let live = backend as? LiveRenewalBackend {
+            do { try await live.recoverProfiles() }
+            catch {
+                guard session == generation else { return }
+                isReadOnly = true
+                addNotice(title: "无法恢复 Xcode 描述文件",
+                          key: "profile-recovery")
+                publish(.snapshotChanged(value))
+                return
+            }
+        }
+        guard session == generation else { return }
         let probe = Task { [backend] in await backend.probe() }
         initialProbe = probe
         let report = await probe.value
@@ -186,15 +199,66 @@ public actor RenewalScheduler {
         if session == generation { scheduleRetries() }
     }
 
-    public func replaceApps(_ apps: [SignedApp]) async {
-        guard ready, !isReadOnly else { return }
+    public func saveApp(_ app: SignedApp, replacing id: UUID?) async -> Bool {
+        guard ready, !isReadOnly, !backend.isDemo, let target = app.destination else { return false }
+        var apps = value.apps
+        if let id {
+            guard apps.contains(where: { $0.id == id }) else { return false }
+            apps.removeAll { $0.id == id }
+        }
+        guard !apps.contains(where: { $0.bundleID == app.bundleID && $0.destination?.deviceID == target.deviceID }) else {
+            return false
+        }
+        let index = value.apps.firstIndex(where: { $0.id == id }) ?? apps.count
+        apps.insert(app, at: index)
+        return await replaceApps(apps)
+    }
+
+    public func removeApp(id: UUID) async {
+        await replaceApps(value.apps.filter { $0.id != id })
+    }
+
+    @discardableResult
+    public func replaceApps(_ apps: [SignedApp]) async -> Bool {
+        guard ready, !isReadOnly else { return false }
+        let previous = value.apps
+        let changed = Set(previous.filter { old in !apps.contains(old) }.map(\.id))
+        guard !value.jobs.contains(where: { changed.contains($0.appID) && running[$0.id] != nil }) else { return false }
         value.apps = apps
-        let currentApps = Set(apps.lazy.map(\.id))
-        for index in value.jobs.indices where !currentApps.contains(value.jobs[index].appID) {
+        for index in value.jobs.indices where changed.contains(value.jobs[index].appID) {
             cancelQueuedJob(at: index)
         }
-        value.devices = DeviceDiscoveryService.inferWatchCompanions(devices: value.devices, apps: apps)
-        await commit()
+        if backend.isDemo { value.devices = DeviceDiscoveryService.inferWatchCompanions(devices: value.devices, apps: apps) }
+        guard await commit() else {
+            if value.apps == apps {
+                value.apps = previous
+                publish(.snapshotChanged(value))
+            }
+            return false
+        }
+        return true
+    }
+
+    private func recordContact(_ receipt: InstallReceipt?, previous: InstallReceipt?) {
+        guard let receipt, receipt.verifiedAt > (previous?.verifiedAt ?? .distantPast),
+              let i = value.devices.firstIndex(where: { $0.id == receipt.deviceID && $0.isPaired }),
+              receipt.verifiedAt > (value.devices[i].lastSeenAt ?? .distantPast) else { return }
+        value.devices[i].lastSeenAt = receipt.verifiedAt
+    }
+
+    private func inspectApps(session: UUID) async {
+        for app in value.apps where !backend.isDemo && app.destination != nil && app.platform != .watch {
+            guard generation == session, !Task.isCancelled else { return }
+            guard !value.jobs.contains(where: { $0.appID == app.id && running[$0.id] != nil }) else { continue }
+            let checked = await backend.inspect(app, devices: value.devices)
+            guard session == generation, !Task.isCancelled else { return }
+            if let index = value.apps.firstIndex(of: app),
+               !value.jobs.contains(where: { $0.appID == app.id && running[$0.id] != nil }) {
+                value.apps[index] = checked
+                recordContact(checked.phoneReceipt, previous: app.phoneReceipt)
+                recordContact(checked.watchReceipt, previous: app.watchReceipt)
+            }
+        }
     }
 
     public func evaluate(trigger: RenewalTrigger) async {
@@ -205,12 +269,13 @@ public actor RenewalScheduler {
         evaluating = true
         defer { if session == generation { evaluating = false } }
         await refreshDevices()
+        await inspectApps(session: session)
         let now = await clock.now
         let monotonic = await clock.monotonicTime
         guard session == generation else { return }
         if let previous = value.lastEvaluationAt, let lastMonotonic,
            abs(now.timeIntervalSince(previous) - (monotonic - lastMonotonic)) > 600 {
-            addNotice(title: "系统时间发生变化，请检查时间设置", key: "clock-shift")
+            addNotice(title: "请检查系统时间", key: "clock-shift")
         }
         let previousEvaluation = value.lastEvaluationAt
         lastMonotonic = monotonic
@@ -221,15 +286,18 @@ public actor RenewalScheduler {
         let devices = Dictionary(grouping: value.devices.filter(\.isPaired), by: \.platform)
         var queued: [RenewalJob] = []
         for app in value.apps where app.platform != .watch {
-            for device in devices[app.platform, default: []] {
-                guard let expiration = expiration(for: app, deviceID: device.id),
+            for device in devices[app.platform, default: []] where app.matches(device, demo: backend.isDemo) {
+                guard app.destination?.automatic != false,
+                      app.verificationPending == nil || (app.phoneReceipt != nil &&
+                        (!app.isWatchCompanion || app.destination?.syncWatchViaPhone == true || app.watchReceipt != nil)),
+                      let expiration = expiration(for: app, deviceID: device.id),
                       expiration.timeIntervalSince(now) < value.policy.renewalThreshold else { continue }
                 let crossed = previousEvaluation.map {
                     expiration.timeIntervalSince($0) >= value.policy.renewalThreshold
                 } ?? (expiration <= now)
                 let placement = Placement(app: app.id, device: device.id)
                 guard let job = makeJob(app: app, device: device, lastIndex: latest[placement],
-                                        trigger: crossed ? .thresholdCrossed : trigger, now: now) else { continue }
+                                        trigger: crossed ? .thresholdCrossed : (trigger == .manual ? .timer : trigger), now: now) else { continue }
                 queued.append(job)
                 if crossed {
                     let notice = Notice(kind: .warning, title: "\(app.displayName) 即将过期",
@@ -253,7 +321,7 @@ public actor RenewalScheduler {
         let devices = Dictionary(grouping: value.devices.filter(\.isPaired), by: \.platform)
         var queued: [RenewalJob] = []
         for app in value.apps where app.platform != .watch {
-            for device in devices[app.platform, default: []] {
+            for device in devices[app.platform, default: []] where app.matches(device, demo: backend.isDemo) {
                 let placement = Placement(app: app.id, device: device.id)
                 if let job = makeJob(app: app, device: device, lastIndex: latest[placement], trigger: trigger, now: now) {
                     queued.append(job)
@@ -265,16 +333,18 @@ public actor RenewalScheduler {
         await commit()
     }
 
-    public func renew(appID: UUID, deviceID: UUID) async {
+    public func renew(appID: UUID, deviceID: UUID, phoneOnly: Bool = false) async {
         guard ready, !isReadOnly else { return }
         let session = generation
         let now = await clock.now
         guard session == generation,
               let app = value.apps.first(where: { $0.id == appID && $0.platform != .watch }),
-              let device = value.devices.first(where: { $0.id == deviceID && $0.platform == app.platform })
+              let device = value.devices.first(where: { $0.id == deviceID && $0.isPaired && app.matches($0, demo: backend.isDemo) })
         else { return }
         let lastIndex = value.jobs.firstIndex { $0.appID == appID && $0.deviceID == deviceID }
-        if let job = makeJob(app: app, device: device, lastIndex: lastIndex, trigger: .manual, now: now) {
+        guard !phoneOnly || (!backend.isDemo && app.isWatchCompanion && device.platform == .iPhone) else { return }
+        if var job = makeJob(app: app, device: device, lastIndex: lastIndex, trigger: .manual, now: now) {
+            job.phoneOnly = phoneOnly ? true : nil
             value.jobs.insert(job, at: 0)
         }
         launchPending(now: now)
@@ -325,6 +395,14 @@ public actor RenewalScheduler {
     private func monitorDevices() async {
         guard ready, !Task.isCancelled else { return }
         let session = generation
+        if backend is LiveRenewalBackend {
+            guard value.policy.renewOnDeviceReconnect, value.jobs.contains(where: {
+                switch $0.state {
+                case .blocked(.deviceUnreachable), .blocked(.deviceLocked): return true
+                default: return false
+                }
+            }) else { return }
+        }
         await refreshDevices()
         guard ready, !Task.isCancelled, session == generation else { return }
         if value.policy.renewOnDeviceReconnect {
@@ -351,7 +429,7 @@ public actor RenewalScheduler {
         guard session == generation else { return }
         defer { deviceRefresh = nil }
         guard let discovered else { return }
-        var devices = DeviceDiscoveryService.inferWatchCompanions(devices: discovered, apps: value.apps)
+        var devices = backend.isDemo ? DeviceDiscoveryService.inferWatchCompanions(devices: discovered, apps: value.apps) : discovered
         for index in devices.indices { devices[index].lastObservedAt = now }
         let detected = Set(devices.lazy.map(\.id))
         let current = Set(devices.filter { $0.isPaired && $0.lastSeenAt != nil && $0.isLocked != true }.map(\.id))
@@ -391,7 +469,7 @@ public actor RenewalScheduler {
             for index in value.jobs.indices {
                 let job = value.jobs[index]
                 let key = Placement(app: job.appID, device: job.deviceID)
-                guard checked.insert(key).inserted, current.contains(job.deviceID) else { continue }
+                guard checked.insert(key).inserted, !job.isManualPhoneRenewal, current.contains(job.deviceID) else { continue }
                 let retry: Bool
                 switch job.state {
                 case .blocked(.deviceLocked):
@@ -407,7 +485,7 @@ public actor RenewalScheduler {
                 }
                 if retry {
                     value.jobs[index].state = .pending(scheduledAt: now)
-                    value.jobs[index].trigger = .deviceReconnected
+                    if job.trigger != .manual { value.jobs[index].trigger = .deviceReconnected }
                 }
             }
             for id in recoveredLocks { lockRetryAfter.removeValue(forKey: id) }
@@ -424,7 +502,8 @@ public actor RenewalScheduler {
     }
 
     private func expiration(for app: SignedApp, deviceID: UUID) -> Date? {
-        app.deviceExpirations?[deviceID] ?? app.expirationDate ?? app.deviceExpirations?.values.min()
+        if app.destination?.syncWatchViaPhone == true { return app.renewalExpiry }
+        return app.deviceExpirations?[deviceID] ?? app.firstExpiry
     }
 
     private func cancelQueuedJob(at index: Int) {
@@ -452,9 +531,14 @@ public actor RenewalScheduler {
         if let lastIndex {
             let last = value.jobs[lastIndex]
             switch last.state {
-            case .pending, .running, .blocked(.appLimitReached): return nil
+            case .pending, .running: return nil
+            case _ where last.isManualPhoneRenewal && trigger != .manual:
+                // A one-off phone attempt must not disable later scheduled renewals of the pair.
+                break
             case .blocked:
-                if trigger != .manual { return nil }
+                if trigger != .manual {
+                    guard case .blocked(.deviceUnreachable) = last.state, backend is LiveRenewalBackend else { return nil }
+                }
                 value.jobs[lastIndex].state = .cancelled
             case .failed(_, let error, let date):
                 if trigger != .manual {
@@ -474,6 +558,7 @@ public actor RenewalScheduler {
         }
         var job = RenewalJob(appID: app.id, deviceID: device.id, state: .pending(scheduledAt: now),
                              createdAt: now, trigger: trigger, attempt: attempt)
+        if trigger != .manual && app.destination?.syncWatchViaPhone == true { job.phoneOnly = true }
         job.lastChance = lastChance ? true : nil
         return job
     }
@@ -506,7 +591,12 @@ public actor RenewalScheduler {
             let job = value.jobs[index]
             guard let app = apps[job.appID], let device = devices[job.deviceID],
                   !busyDevices.contains(device.id) else { continue }
-            if device.isLocked == true || device.lastSeenAt == nil {
+            guard app.matches(device, demo: backend.isDemo), device.isPaired,
+                  app.destination?.automatic != false || job.trigger == .manual else {
+                value.jobs[index].state = .cancelled
+                continue
+            }
+            if device.isLocked == true || (device.lastSeenAt == nil && !(backend is LiveRenewalBackend)) {
                 value.jobs[index].state = .blocked(reason: device.isLocked == true ? .deviceLocked : .deviceUnreachable)
                 continue
             }
@@ -548,6 +638,16 @@ public actor RenewalScheduler {
                         session: UUID) async {
         let now = await clock.now
         guard session == generation else { return }
+        if case .failure = result, app.isWatchCompanion, !backend.isDemo,
+           let receipt = try? await store.receipt(appID: app.id, deviceID: job.deviceID),
+           receipt.bundleID == app.bundleID, receipt.verifiedAt >= job.createdAt,
+           let index = value.apps.firstIndex(where: { $0.id == app.id && $0.destination == app.destination }),
+           session == generation {
+            recordContact(receipt, previous: app.phoneReceipt)
+            value.apps[index].phoneReceipt = receipt
+            value.apps[index].verificationPending = true
+        }
+        guard session == generation else { return }
         running.removeValue(forKey: job.id)
         if let index = value.jobs.firstIndex(where: { $0.id == job.id }), case .running = value.jobs[index].state {
             if cancelled { value.jobs[index].state = .cancelled }
@@ -560,7 +660,7 @@ public actor RenewalScheduler {
                     }) {
                         var expirations = value.apps[appIndex].deviceExpirations ?? [:]
                         if let previous = value.apps[appIndex].expirationDate {
-                            for device in value.devices where device.platform == value.apps[appIndex].platform {
+                            for device in value.devices where app.matches(device, demo: backend.isDemo) {
                                 if expirations[device.id] == nil { expirations[device.id] = previous }
                             }
                         }
@@ -569,10 +669,16 @@ public actor RenewalScheduler {
                         value.apps[appIndex].expirationDate = expirations.values.min()
                         value.apps[appIndex].installedVersion = outcome.installedVersion
                         value.apps[appIndex].installedAt = now
+                        value.apps[appIndex].verificationPending = outcome.phoneReceipt == nil ? nil : job.isPhoneOnly
+                        recordContact(outcome.phoneReceipt, previous: app.phoneReceipt)
+                        recordContact(outcome.watchReceipt, previous: app.watchReceipt)
+                        value.apps[appIndex].phoneReceipt = outcome.phoneReceipt
+                        if !job.isPhoneOnly { value.apps[appIndex].watchReceipt = outcome.watchReceipt }
                         value.apps[appIndex].profileUUID = outcome.profile.uuid
                         value.apps[appIndex].teamID = outcome.profile.teamID
                     }
-                    publish(.toast("续签成功"))
+                    publish(.toast(job.isPhoneOnly ? "iPhone 续签成功" :
+                        "续签成功"))
                 case .failure(let failure):
                     let error = failure as? RenewalError ?? .unknown(message: failure.localizedDescription, exitCode: -1)
                     let attempt = job.attempt + 1
@@ -601,6 +707,10 @@ public actor RenewalScheduler {
     }
 
     private func retryDate(error: RenewalError, count: Int, job: RenewalJob, now: Date) -> Date? {
+        if job.isManualPhoneRenewal { return nil }
+        if error == .appInUse || error == .profileUnchanged {
+            return now.addingTimeInterval(max(60, min(interval, error == .appInUse ? 900 : 14400)))
+        }
         var ceiling = max(1, min(value.policy.maxAttempts, Int.max - 3))
         if job.isLastChance { ceiling += 3 }
         else if case .unknown = error { ceiling = min(ceiling, 2) }
@@ -653,10 +763,11 @@ public actor RenewalScheduler {
         publish(.notice(notice))
     }
 
-    private func commit() async {
+    @discardableResult
+    private func commit() async -> Bool {
         value.pruneJobHistory()
         publish(.snapshotChanged(value))
-        guard !isReadOnly else { return }
+        guard !isReadOnly else { return false }
         let session = generation
         let previous = pendingWrite
         let write = Task { [store, snapshot = value] in
@@ -664,11 +775,14 @@ public actor RenewalScheduler {
             try await store.saveOrderedSnapshot(snapshot)
         }
         pendingWrite = write
-        do { try await write.value }
-        catch {
-            guard session == generation else { return }
+        do {
+            try await write.value
+            return true
+        } catch {
+            guard session == generation else { return false }
             addNotice(title: "无法保存本地状态", key: "state-write", detail: error.localizedDescription)
             publish(.snapshotChanged(value))
+            return false
         }
     }
 

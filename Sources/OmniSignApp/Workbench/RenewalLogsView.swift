@@ -76,7 +76,8 @@ struct RenewalJobRow: View {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: OS.Space.xxs) {
                     Text(store.appName(job.appID)).font(OS.Font.headline)
-                    Text(store.deviceName(job.deviceID)).font(OS.Font.caption).foregroundStyle(.secondary)
+                    Text(store.deviceName(job.deviceID) + (job.isPhoneOnly ? " · 仅 iPhone" : ""))
+                        .font(OS.Font.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
                 action

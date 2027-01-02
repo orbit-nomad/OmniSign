@@ -1,6 +1,8 @@
 import Foundation
 
 public struct RenewalOutcome: Sendable, Codable {
+    public var phoneReceipt: InstallReceipt?
+    public var watchReceipt: InstallReceipt?
     public var appID: UUID
     public var deviceID: UUID
     public var installedVersion: String?

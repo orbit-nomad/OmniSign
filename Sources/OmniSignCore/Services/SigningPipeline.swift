@@ -1,11 +1,13 @@
 import Foundation
 
 public actor SigningPipeline {
-    private let runner: any ProcessRunning
+    let runner: any ProcessRunning
     private let parser: ProvisioningProfileParser
+    public static var userProfileFolders: [URL] { XcodeProfiles.userFolders }
+    private let xcodeProfiles: XcodeProfiles?
     private let policy: RenewalPolicy
-    private let store: StateStore
-    private let clock: any ClockProtocol
+    let store: StateStore
+    let clock: any ClockProtocol
     private let accountKind: AccountKind
     private var jobs: [UUID: Task<RenewalOutcome, any Error>] = [:]
     private var active: [UUID: RenewalJob] = [:]
@@ -26,13 +28,16 @@ public actor SigningPipeline {
 
     public init(runner: any ProcessRunning, parser: ProvisioningProfileParser,
                 policy: RenewalPolicy, store: StateStore, clock: any ClockProtocol = SystemClock(),
-                accountKind: AccountKind = .freePersonal) {
+                accountKind: AccountKind = .freePersonal, profileFolders: [URL] = []) {
         self.runner = runner
         self.parser = parser
         self.policy = policy
         self.store = store
         self.clock = clock
         self.accountKind = accountKind
+        self.xcodeProfiles = !profileFolders.isEmpty && store.mode == .live ?
+            XcodeProfiles(folders: profileFolders,
+                recovery: store.directory.appendingPathComponent("profile-recovery"), parser: parser) : nil
     }
 
     public func renew(_ job: RenewalJob, app: SignedApp, device: ManagedDevice,
@@ -54,6 +59,10 @@ public actor SigningPipeline {
         } onCancel: {
             task.cancel()
         }
+    }
+
+    func recoverProfiles() throws {
+        try xcodeProfiles?.restore()
     }
 
     public func cancel(jobID: UUID) {
@@ -87,7 +96,9 @@ public actor SigningPipeline {
             }
             return ($0.expiration ?? .distantFuture) < ($1.expiration ?? .distantFuture)
         }
-        while active.count < min(2, max(1, policy.maxConcurrentBuilds)),
+        // The Xcode profile cache is shared across schemes and devices.
+        let limit = xcodeProfiles == nil ? min(2, max(1, policy.maxConcurrentBuilds)) : 1
+        while active.count < limit,
               let index = waiting.firstIndex(where: { waiter in
                   !active.values.contains { $0.deviceID == waiter.job.deviceID || $0.appID == waiter.job.appID }
               }) {
@@ -111,6 +122,16 @@ public actor SigningPipeline {
               !app.configuration.hasPrefix("-") else {
             throw RenewalError.configurationInvalid("Invalid project path, scheme, or build configuration")
         }
+        guard let target = app.destination, target.deviceID == device.id, device.isPaired,
+              app.platform == device.platform, let team = app.teamID, !team.isEmpty,
+              job.appID == app.id, job.deviceID == device.id,
+              target.automatic || job.trigger == .manual else {
+            throw RenewalError.configurationInvalid("请核对所选团队和设备。")
+        }
+        guard !job.isPhoneOnly || ((job.trigger == .manual || target.syncWatchViaPhone) &&
+                                    app.isWatchCompanion && device.platform == .iPhone) else {
+            throw RenewalError.configurationInvalid("iPhone")
+        }
         let project = URL(fileURLWithPath: app.projectPath).standardizedFileURL
         guard FileManager.default.fileExists(atPath: project.path) else {
             throw RenewalError.projectUnreadable(project.path)
@@ -122,17 +143,50 @@ public actor SigningPipeline {
         default: throw RenewalError.projectUnreadable(app.projectPath)
         }
         let buildDirectory = try await store.buildDirectory(for: app.id)
-        let base = [projectFlag, project.path, "-scheme", app.scheme]
-        let destination = ["-destination", "generic/platform=ios"]
+        let base = [projectFlag, project.path, "-scheme", app.scheme, "-configuration", app.configuration]
+        let destination = ["-destination", "generic/platform=iOS"]
         let started = await clock.monotonicTime
         progress(.resolving, 0)
-        let settings = try await command("xcodebuild", base + ["-showBuildSettings", "-json"] + destination,
+        let settings = try await command("xcodebuild", base + ["-showBuildSettings", "-json", "-derivedDataPath", buildDirectory.path] + destination,
                                          stage: .resolving)
         let builds = (try? JSONSerialization.jsonObject(with: settings.stdout)) as? [[String: Any]]
         let targetSettings = builds?.compactMap { $0["buildSettings"] as? [String: Any] }.first {
             $0["PRODUCT_BUNDLE_IDENTIFIER"] as? String == app.bundleID
         }
+        guard targetSettings?["DEVELOPMENT_TEAM"] as? String == team,
+              let name = targetSettings?["FULL_PRODUCT_NAME"] as? String, name.hasSuffix(".app"),
+              !name.contains("/") else { throw RenewalError.configurationInvalid("请检查 Scheme、团队和构建配置。") }
         let installedBefore = try await installedApps(device, stage: .resolving)
+        let phone = DeviceSession(device: device, bundle: app.bundleID, runner: runner, clock: clock)
+        // An iPhone-only job still validates the embedded Watch app against the paired hardware.
+        let watch = try await watchSession(for: app, phone: device, validatePackageOnly: job.isPhoneOnly)
+        let current = try phone.read(installedBefore)
+        let wrist = job.isPhoneOnly ? nil : try await watch?.reconnectWatch()
+        if job.trigger != .manual && (current == nil || (!job.isPhoneOnly && watch != nil && wrist == nil)) {
+            throw RenewalError.configurationInvalid("请先手动安装。")
+        }
+        try await phone.requireIdle(current)
+        if !job.isPhoneOnly { try await watch?.requireIdle(wrist) }
+        let products = buildDirectory.appendingPathComponent("Build/Products/\(app.configuration)-iphoneos")
+        let bundle = products.appendingPathComponent(name)
+        if !job.isPhoneOnly, let watch, let receipt = try await store.receipt(appID: app.id, deviceID: device.id),
+           receipt.bundleID == app.bundleID, receipt.build == current?.version,
+           app.watchReceipt?.build != receipt.build, receipt.expires > (await clock.now),
+           FileManager.default.fileExists(atPath: bundle.path),
+           try await phone.profiles()[receipt.profile] == receipt.expires,
+           try await readProfile(at: bundle.appendingPathComponent("embedded.mobileprovision")).uuid == receipt.profile,
+           try DeploymentPackage.info(bundle)["CFBundleVersion"] as? String == receipt.build {
+            // Resume the interrupted transfer from the exact package already verified on iOS.
+            var pending = app
+            pending.phoneReceipt = nil
+            pending.expirationDate = pending.watchReceipt?.expires
+            return try await deploy(app: pending, host: phone, watch: watch, current: current, wrist: wrist,
+                bundle: bundle, build: receipt.build, team: team, started: started, manual: job.trigger == .manual,
+                progress: progress)
+        }
+        let watchBuild = job.isPhoneOnly ? app.watchReceipt?.build : wrist?.version
+        let attempts = [current?.version, watchBuild, targetSettings?["CURRENT_PROJECT_VERSION"] as? String].compactMap { $0 }
+        let buildNumber = try Self.nextBuild(attempts)
         let existing = Self.activeBundleIDs(installedBefore, including: app.bundleID)
         let now = await clock.now
         let reusableProfile: Bool
@@ -154,13 +208,25 @@ public actor SigningPipeline {
             accountKind: accountKind, now: now)
 
         progress(.provisioning, 0.2)
-        let build = base + ["-configuration", app.configuration] + destination
-            + ["-derivedDataPath", buildDirectory.path, "-allowProvisioningUpdates", "build"]
-        do {
+        let build = base + destination
+            + ["-derivedDataPath", buildDirectory.path, "-allowProvisioningUpdates", "ONLY_ACTIVE_ARCH=NO",
+               "CURRENT_PROJECT_VERSION=" + buildNumber, "build"]
+        let compile: @Sendable () async throws -> Void = { [self] in
             do { _ = try await command("xcodebuild", build, stage: .provisioning, timeout: .seconds(900)) }
             catch RenewalError.projectUnreadable {
                 try FileManager.default.removeItem(at: buildDirectory)
                 _ = try await command("xcodebuild", build, stage: .provisioning, timeout: .seconds(900))
+            }
+        }
+        let previousProfiles: Set<UUID>
+        do {
+            if let xcodeProfiles, accountKind == .freePersonal {
+                var targets = [team + "." + phone.bundle: device.hardwareID ?? device.udid]
+                if let watch { targets[team + "." + watch.bundle] = watch.device.hardwareID ?? watch.device.udid }
+                previousProfiles = try await xcodeProfiles.withFreshProfiles(team: team, devices: targets, build: compile)
+            } else {
+                try await compile()
+                previousProfiles = []
             }
         } catch {
             if needsReservation { try await store.releaseProvisioning(jobID: reservationID) }
@@ -172,45 +238,12 @@ public actor SigningPipeline {
         }
 
         progress(.signing, 0.4)
-        let products = buildDirectory.appendingPathComponent("Build/Products/\(app.configuration)-iphoneos")
-        let bundle = try locateBundle(in: products, bundleID: app.bundleID,
-                                      productName: targetSettings?["FULL_PRODUCT_NAME"] as? String)
-        let profileURL = bundle.appendingPathComponent("embedded.mobileprovision")
-        let profile = try await readProfile(at: profileURL)
-        guard !profile.isExpired(at: await clock.now) else {
-            throw RenewalError.verificationFailed("Built profile has expired")
-        }
-        let entitlements = try await command("codesign", ["-d", "--entitlements", ":-", bundle.path], stage: .signing)
-        do { _ = try await command("codesign", ["--verify", "--deep", "--strict", bundle.path], stage: .signing) }
-        catch RenewalError.codesignFailed {
-            try await repairSignature(bundle: bundle, teamID: profile.teamID, entitlements: entitlements.stdout)
-        }
-
-        progress(.installing, 0.6)
-        _ = try await command("xcrun", ["devicectl", "device", "install", "app", "--device", device.udid, bundle.path],
-                              stage: .installing, timeout: .seconds(180))
-
-        progress(.verifying, 0.8)
-        let installed = try await installedApps(device, stage: .verifying)
-        guard let match = installed.first(where: { Self.bundleID($0) == app.bundleID }) else {
-            throw RenewalError.verificationFailed("Bundle ID missing from installed apps")
-        }
-        let verifiedAt = await clock.now
-        try await store.recordInstalledApps(Self.activeBundleIDs(installed, including: app.bundleID),
-                                            deviceID: device.id, at: verifiedAt)
-
-        if app.isWatchCompanion {
-            progress(.watchSync, 0.95)
-            try await clock.sleep(for: .seconds(5))
-        }
-        progress(app.isWatchCompanion ? .watchSync : .verifying, 1)
-        let identifiedVersion = match["version"] ?? match["bundleShortVersion"] ?? match["bundleVersion"]
-        return RenewalOutcome(appID: app.id, deviceID: device.id,
-                              installedVersion: identifiedVersion as? String, newExpiration: profile.expirationDate,
-                              profile: profile, buildDuration: await clock.monotonicTime - started)
+        return try await deploy(app: app, host: phone, watch: watch, current: current, wrist: wrist,
+            bundle: bundle, build: buildNumber, team: team, started: started, manual: job.trigger == .manual,
+            phoneOnly: job.isPhoneOnly, previousProfiles: previousProfiles, progress: progress)
     }
 
-    private func readProfile(at url: URL) async throws -> ProvisioningProfileInfo {
+    func readProfile(at url: URL) async throws -> ProvisioningProfileInfo {
         let modifiedAt = try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
         if let cached = profileCache[url], cached.modifiedAt == modifiedAt,
            let profile = try await store.loadProfile(uuid: cached.uuid) { return profile }
@@ -220,7 +253,7 @@ public actor SigningPipeline {
         return profile
     }
 
-    private func repairSignature(bundle: URL, teamID: String, entitlements: Data) async throws {
+    func repairSignature(bundle: URL, teamID: String, entitlements: Data) async throws {
         let identities = try await command("security", ["find-identity", "-v", "-p", "codesigning"], stage: .signing)
         let identity = identities.output.split(separator: "\n").first {
             $0.contains("Apple Development:") && $0.contains("(\(teamID))")
@@ -239,14 +272,7 @@ public actor SigningPipeline {
         _ = try await command("codesign", ["--verify", "--deep", "--strict", bundle.path], stage: .signing)
     }
 
-    private func locateBundle(in products: URL, bundleID: String, productName: String?) throws -> URL {
-        let paths = (try? FileManager.default.contentsOfDirectory(at: products, includingPropertiesForKeys: nil)) ?? []
-        let candidates = paths.filter { $0.pathExtension == "app" }
-        if let match = candidates.first(where: { Bundle(url: $0)?.bundleIdentifier == bundleID }) { return match }
-        throw RenewalError.codesignFailed("Could not find \(productName ?? bundleID) in \(products.path)")
-    }
-
-    private func installedApps(_ device: ManagedDevice, stage: RenewalStage) async throws -> [[String: Any]] {
+    func installedApps(_ device: ManagedDevice, stage: RenewalStage) async throws -> [[String: Any]] {
         let data: Data
         do {
             data = try await deviceJSON(runner: runner, arguments: ["device", "info", "apps", "--device", device.udid])
@@ -271,7 +297,7 @@ public actor SigningPipeline {
         return apps
     }
 
-    private static func activeBundleIDs(_ apps: [[String: Any]], including current: String) -> Set<String> {
+    static func activeBundleIDs(_ apps: [[String: Any]], including current: String) -> Set<String> {
         Set(apps.filter {
             bundleID($0) == current ||
             (($0["builtByDeveloper"] as? Bool ?? true) && ($0["appClip"] as? Bool != true))
@@ -282,13 +308,13 @@ public actor SigningPipeline {
         (app["bundleIdentifier"] ?? app["bundleID"] ?? app["identifier"]) as? String
     }
 
-    private func command(_ executable: String, _ arguments: [String], stage: RenewalStage,
+    func command(_ executable: String, _ arguments: [String], stage: RenewalStage,
                          timeout: Duration = .seconds(60)) async throws -> CommandResult {
         try Task.checkCancellation()
         let result: CommandResult
         do {
             result = try await runner.run(Command(executable: URL(fileURLWithPath: "/usr/bin/" + executable),
-                                                   arguments: arguments, timeout: timeout))
+                                                   arguments: arguments, timeout: timeout, stdoutLimit: 16_777_216))
         } catch ProcessError.timedOut {
             if stage == .installing { throw RenewalError.deviceUnreachable }
             throw RenewalError.timeout(stage: stage)
