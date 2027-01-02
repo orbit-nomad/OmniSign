@@ -83,7 +83,7 @@ struct SettingsView: View {
             }
             Section("运行模式") {
                 Toggle("演示模式", isOn: Binding(get: { store.isDemoMode }, set: store.switchDemo))
-                    .disabled(store.isSwitching)
+                    .disabled(!store.canSwitchMode)
                 Text("演示使用模拟设备、签名结果和 60 倍速时钟。").font(OS.Font.caption).foregroundStyle(.secondary)
             }
         }
@@ -102,10 +102,10 @@ struct SettingsView: View {
                 }
                 ThresholdPreview(policy: policy)
                 Picker("检查间隔", selection: policyBinding(\.checkInterval)) {
-                    ForEach([5, 10, 15, 30, 60], id: \.self) { minutes in
+                    ForEach([5, 10, 15, 30, 60, 120, 240, 360, 720], id: \.self) { minutes in
                         Text("\(minutes) 分钟").tag(Double(minutes) * Formatting.minute)
                     }
-                    if ![5, 10, 15, 30, 60].contains(where: { Double($0) * Formatting.minute == policy.checkInterval }) {
+                    if ![5, 10, 15, 30, 60, 120, 240, 360, 720].contains(where: { Double($0) * Formatting.minute == policy.checkInterval }) {
                         Text("\(Int(policy.checkInterval / Formatting.minute)) 分钟").tag(policy.checkInterval)
                     }
                 }

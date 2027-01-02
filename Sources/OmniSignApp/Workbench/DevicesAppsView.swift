@@ -8,7 +8,9 @@ struct DevicesAppsView: View {
     let search: String
     @ViewState private var platform: ManagedDevice.Platform?
     @ViewState private var inspectorAppID: UUID?
-    @ViewState private var addApp = false
+    @ViewState private var adding = false
+    @ViewState private var editApp: SignedApp?
+    @ViewState private var removal: SignedApp?
 
     private var visibleDevices: [ManagedDevice] {
         store.devices.filter { device in
@@ -18,53 +20,65 @@ struct DevicesAppsView: View {
 
     var body: some View {
         ScrollViewReader { proxy in
-            VStack(alignment: .leading, spacing: OS.Space.l) {
-                AdaptiveGlassContainer(spacing: OS.Space.s) {
-                    HStack {
-                        Picker("平台", selection: $platform) {
-                            Text("全部").tag(nil as ManagedDevice.Platform?)
-                            ForEach(ManagedDevice.Platform.allCases, id: \.self) {
-                                Text($0.title).tag(Optional($0))
+            ScrollView {
+                VStack(alignment: .leading, spacing: OS.Space.l) {
+                    if #unavailable(macOS 26.0) {
+                        Text(store.selectedSection.title)
+                            .font(OS.Font.largeTitle)
+                            .accessibilityAddTraits(.isHeader)
+                    }
+                    AdaptiveGlassContainer(spacing: OS.Space.s) {
+                        HStack {
+                            Picker("平台", selection: $platform) {
+                                Text("全部").tag(nil as ManagedDevice.Platform?)
+                                ForEach(ManagedDevice.Platform.allCases, id: \.self) {
+                                    Text($0.title).tag(Optional($0))
+                                }
+                            }
+                            .pickerStyle(.segmented)
+                            .labelsHidden()
+                            Spacer()
+                            Button("添加 App…", systemImage: "plus") { adding = true }
+                                .omniGlassButton()
+                                .disabled(!store.canAddApp)
+                                .help(store.isDemoMode ? "仅在退出演示模式后可用" : "添加 App")
+                        }
+                    }
+                    CountdownTimeline(store: store, expiration: store.shortest(in: store.placements)?.expiration) { now in
+                        AdaptiveGlassContainer(spacing: OS.Space.l) {
+                            LazyVGrid(columns: [GridItem(.adaptive(minimum: OS.Metric.deviceCardMin,
+                                                                  maximum: OS.Metric.deviceCardMax), spacing: OS.Space.l, alignment: .top)],
+                                      alignment: .leading, spacing: OS.Space.l) {
+                                ForEach(visibleDevices) { device in
+                                    card(device, now: now).id(device.id)
+                                }
                             }
                         }
-                        .pickerStyle(.segmented)
-                        .labelsHidden()
-                        Spacer()
-                        Button("添加 App…", systemImage: "plus") { addApp = true }
-                            .omniGlassButton()
-                            .disabled(!store.canRenew)
+                        if visibleDevices.isEmpty {
+                            ContentUnavailableView("暂无匹配设备", systemImage: "iphone",
+                                                   description: Text("检查无线配对，或调整当前筛选。"))
+                        }
+                        let unassigned = store.snapshot.apps.filter { app in
+                            !store.devices.contains { app.matches($0, demo: store.isDemoMode) } &&
+                                (platform == nil || app.platform == platform) && matches(app)
+                        }
+                        if !unassigned.isEmpty {
+                            Text("等待设备").font(OS.Font.title)
+                            ForEach(unassigned) { app in
+                                WorkbenchCard {
+                                    Button(app.displayName) { inspectorAppID = app.id }
+                                        .buttonStyle(.link)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                }
+                            }
+                        }
                     }
                 }
-                CountdownTimeline(store: store, expiration: store.shortest(in: store.placements)?.expiration) { now in
-                    AdaptiveGlassContainer(spacing: OS.Space.l) {
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: OS.Metric.deviceCardMin,
-                                                              maximum: OS.Metric.deviceCardMax), spacing: OS.Space.l)],
-                                  alignment: .leading, spacing: OS.Space.l) {
-                            ForEach(visibleDevices) { device in
-                                card(device, now: now).id(device.id)
-                            }
-                        }
-                    }
-                    if visibleDevices.isEmpty {
-                        ContentUnavailableView("暂无匹配设备", systemImage: "iphone",
-                                               description: Text("检查无线配对，或调整当前筛选。"))
-                    }
-                    let unassigned = store.snapshot.apps.filter { app in
-                        !store.devices.contains { $0.platform == app.platform } &&
-                            (platform == nil || app.platform == platform) && matches(app)
-                    }
-                    if !unassigned.isEmpty {
-                        Text("等待设备").font(OS.Font.title)
-                        ForEach(unassigned) { app in
-                            WorkbenchCard {
-                                Button(app.displayName) { inspectorAppID = app.id }
-                                    .buttonStyle(.link)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                            }
-                        }
-                    }
-                }
+                .frame(maxWidth: OS.Metric.contentWidth, alignment: .leading)
+                .padding(OS.Space.xxxl)
+                .frame(maxWidth: .infinity)
             }
+            .omniScrollEdgeEffect()
             .onChange(of: store.selectedDeviceID, initial: true) { _, deviceID in
                 guard let deviceID else { return }
                 platform = nil
@@ -74,12 +88,18 @@ struct DevicesAppsView: View {
                 }
             }
         }
-        .sheet(isPresented: $addApp) {
-            AddAppView(store: store)
+        .sheet(isPresented: $adding) { AddAppView(store: store) }
+        .sheet(item: $editApp) { AddAppView(store: store, original: $0) }
+        .confirmationDialog("停止管理此项目？",
+                            isPresented: Binding(get: { removal != nil }, set: { if !$0 { removal = nil } }),
+                            titleVisibility: .visible, presenting: removal) { app in
+            Button("移除", role: .destructive) { store.removeApp(app) }
+        } message: { _ in
+            Text("已安装的 App 将保留在设备上。")
         }
         .inspector(isPresented: Binding(get: { inspectorAppID != nil }, set: { if !$0 { inspectorAppID = nil } })) {
             if let app = store.snapshot.apps.first(where: { $0.id == inspectorAppID }) {
-                ProfileInspector(store: store, app: app)
+                ProfileInspector(store: store, app: app) { editApp = app }
                     .id(app.id)
                     .inspectorColumnWidth(OS.Metric.inspectorWidth)
             }
@@ -113,7 +133,7 @@ struct DevicesAppsView: View {
         let entries = store.placements(for: device)
         let account = store.account(at: now)
         let count = account.activeAppsPerDevice[device.id] ?? entries.filter { $0.expiration != nil }.count
-        let online = device.transport != .unknown || (device.platform == .watch && device.companionDeviceID != nil)
+        let online = device.lastSeenAt != nil
         return WorkbenchCard(interactive: true) {
             VStack(alignment: .leading, spacing: OS.Space.m) {
                 HStack(alignment: .top, spacing: OS.Space.s) {
@@ -143,7 +163,7 @@ struct DevicesAppsView: View {
                     }
                     .font(OS.Font.caption)
                 } else {
-                    Text("\(count) / \(account.maxActiveAppsPerDevice) 个活动 App")
+                    Text("活跃 App · \(count) / \(account.maxActiveAppsPerDevice)")
                         .font(OS.Font.mono)
                         .foregroundStyle(count >= account.maxActiveAppsPerDevice ? OS.Color.Status.warningContrast : .secondary)
                 }
@@ -163,20 +183,26 @@ struct DevicesAppsView: View {
 
     private func appRow(_ entry: AppPlacement, device: ManagedDevice, now: Date) -> some View {
         let app = entry.app
-        let level = entry.health(at: now, policy: store.snapshot.policy)
+        let level = entry.health(at: now, policy: store.snapshot.policy, deviceOnly: true)
+        let isWatch = device.platform == .watch
+        let identifier = isWatch ? (app.destination?.watchBundleID ?? app.bundleID) : app.bundleID
+        let expiry = entry.deviceExpiration
         return HStack(spacing: OS.Space.s) {
             Button {
                 inspectorAppID = app.id
             } label: {
                 HStack(spacing: OS.Space.s) {
-                    CountdownRing(remaining: entry.remaining(at: now), level: level,
-                                  progress: entry.job?.progress, label: app.displayName,
+                    CountdownRing(remaining: expiry?.timeIntervalSince(now), level: level,
+                                  progress: entry.deviceJob?.progress, label: app.displayName,
                                   size: OS.Metric.appRing, lineWidth: OS.Metric.appRingLine)
                     VStack(alignment: .leading, spacing: OS.Space.xxs) {
                         Text(app.displayName).font(OS.Font.headline).lineLimit(1)
-                        Text(app.bundleID).font(OS.Font.mono).foregroundStyle(.secondary).truncationMode(.middle)
+                        Text(identifier).font(OS.Font.mono).foregroundStyle(.secondary).truncationMode(.middle)
                             .lineLimit(1)
-                        Text(app.isWatchCompanion ? "随 iPhone 部署" : Formatting.countdown(entry.remaining(at: now)))
+                        let status = isWatch && app.destination?.syncWatchViaPhone == true ?
+                            "由 iPhone 管理" : "待验证"
+                        Text(!store.isDemoMode && entry.deviceNeedsVerification ? status :
+                            Formatting.countdown(expiry?.timeIntervalSince(now)))
                             .font(OS.Font.caption).monospacedDigit().foregroundStyle(HealthPresentation(level).contrastColor)
                             .lineLimit(1)
                     }
@@ -197,13 +223,21 @@ struct DevicesAppsView: View {
                 }
             }
             Menu("App 操作", systemImage: "ellipsis.circle") {
+                if !store.isDemoMode && device.platform == .iPhone && app.isWatchCompanion {
+                    Button("仅续签 iPhone") {
+                        store.renew(appID: app.id, deviceID: device.id, phoneOnly: true)
+                    }
+                    .disabled(!store.canRenew || !device.isPaired || entry.job?.isActive == true)
+                }
                 Button("查看描述文件") { inspectorAppID = app.id }
+                Button("编辑…") { editApp = app }
+                    .disabled(!store.canAddApp || entry.job?.isActive == true)
                 Button("在 Finder 中显示项目") {
                     NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: app.projectPath)])
                 }
                 .disabled(store.isDemoMode || app.projectPath.isEmpty)
-                Button("从管理中移除", role: .destructive) { store.removeApp(app) }
-                    .disabled(!store.canRenew || entry.job?.isActive == true)
+                Button("从管理中移除", role: .destructive) { removal = app }
+                    .disabled(!store.canRenew || entry.job?.isActive == true || store.isDemoMode)
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
@@ -219,13 +253,7 @@ private struct ProfileInspector: View {
     let app: SignedApp
     @ViewState private var profile: ProvisioningProfileInfo?
     @ViewState private var profileError: String?
-    @ViewState private var draft: SignedApp
-
-    init(store: RootStore, app: SignedApp) {
-        self.store = store
-        self.app = app
-        _draft = State(initialValue: app)
-    }
+    let edit: () -> Void
 
     var body: some View {
         Form {
@@ -237,7 +265,7 @@ private struct ProfileInspector: View {
                     LabeledContent("创建时间", value: profile.creationDate.formatted())
                     LabeledContent("到期时间", value: profile.expirationDate.formatted())
                     LabeledContent("注册设备", value: profile.provisionedDeviceUDIDs.count.formatted())
-                    DisclosureGroup("Entitlements") {
+                    DisclosureGroup("授权") {
                         ForEach(profile.entitlements.keys.sorted(), id: \.self) { key in
                             Text("\(key) · \(String(describing: profile.entitlements[key] ?? .unknown))")
                                 .font(OS.Font.mono).textSelection(.enabled)
@@ -250,17 +278,21 @@ private struct ProfileInspector: View {
                 }
             }
             Section("构建设置") {
-                TextField("项目路径", text: $draft.projectPath)
-                TextField("Scheme", text: $draft.scheme)
-                TextField("配置", text: $draft.configuration)
-                Button("保存") {
-                    var updated = app
-                    updated.projectPath = draft.projectPath
-                    updated.scheme = draft.scheme
-                    updated.configuration = draft.configuration
-                    store.saveApp(updated)
+                LabeledContent("Scheme", value: app.scheme)
+                LabeledContent("构建配置", value: app.configuration)
+                if let target = app.destination {
+                    LabeledContent("续签", value: target.automatic ?
+                        "自动" : "手动")
+                    if target.syncWatchViaPhone {
+                        LabeledContent("Apple Watch", value: "由 iPhone 管理")
+                    }
                 }
-                .disabled(!store.canRenew || draft.scheme.isEmpty || draft.projectPath.isEmpty)
+                ForEach([app.phoneReceipt, app.watchReceipt].compactMap { $0 }, id: \.deviceID) { receipt in
+                    LabeledContent(store.deviceName(receipt.deviceID), value: "#" + receipt.build)
+                    Text(receipt.expires.formatted()).font(OS.Font.mono)
+                }
+                Button("编辑…", action: edit)
+                    .disabled(!store.canAddApp || store.jobs.contains { $0.appID == app.id && $0.isActive })
             }
             Section("最近续签") {
                 ForEach(store.jobs.filter { $0.appID == app.id }.prefix(OS.Metric.urgentRows)) { job in
@@ -281,56 +313,5 @@ private struct ProfileInspector: View {
                 }
             }
         }
-    }
-}
-
-private struct AddAppView: View {
-    let store: RootStore
-    @Environment(\.dismiss) private var dismiss
-    @ViewState private var projectPath = ""
-    @ViewState private var name = ""
-    @ViewState private var bundle = ""
-    @ViewState private var scheme = ""
-    @ViewState private var platform = ManagedDevice.Platform.iPhone
-
-    var body: some View {
-        Form {
-            TextField("App 名称", text: $name)
-            TextField("Bundle ID", text: $bundle)
-            TextField("Scheme", text: $scheme)
-            Picker("设备平台", selection: $platform) {
-                Text("iPhone").tag(ManagedDevice.Platform.iPhone)
-                Text("iPad").tag(ManagedDevice.Platform.iPad)
-            }
-            LabeledContent("Xcode 项目") {
-                Button(projectPath.isEmpty ? "选择项目…" : URL(fileURLWithPath: projectPath).lastPathComponent) {
-                    let panel = NSOpenPanel()
-                    panel.allowedContentTypes = ["xcodeproj", "xcworkspace"].compactMap { UTType(filenameExtension: $0) }
-                    panel.treatsFilePackagesAsDirectories = false
-                    if panel.runModal() == .OK, let url = panel.url {
-                        projectPath = url.path
-                        if name.isEmpty { name = url.deletingPathExtension().lastPathComponent }
-                    }
-                }
-            }
-            AdaptiveGlassContainer(spacing: OS.Space.s) {
-                HStack {
-                    Spacer()
-                    Button("取消", role: .cancel) { dismiss() }
-                        .omniGlassButton()
-                    Button("添加") {
-                        store.saveApp(SignedApp(bundleID: bundle, displayName: name, projectPath: projectPath,
-                                               scheme: scheme, platform: platform))
-                        dismiss()
-                    }
-                    .omniGlassButton(prominent: true)
-                    .keyboardShortcut(.defaultAction)
-                    .disabled([name, bundle, scheme, projectPath].contains { $0.trimmingCharacters(in: .whitespaces).isEmpty })
-                }
-            }
-        }
-        .formStyle(.grouped)
-        .padding(OS.Space.l)
-        .frame(width: OS.Metric.onboardingWidth)
     }
 }

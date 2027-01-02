@@ -95,6 +95,11 @@ public actor DeviceDiscoveryService: DeviceProviding {
                 isDeveloperModeEnabled: properties["developerModeEnabled"] as? Bool
                     ?? (mode == "enabled" ? true : (mode == "disabled" ? false : nil)),
                 lastSeenAt: reachable ? now : nil)
+            guard hardware["reality"] as? String != "simulated" else { continue }
+            device.hardwareID = hardware["udid"] as? String
+            let cpu = hardware["cpuType"] as? [String:Any] ?? [:]
+            let supported = hardware["supportedCPUTypes"] as? [[String:Any]] ?? [cpu]
+            device.architectures = supported.compactMap { $0["name"] as? String }
             device.isLocked = (properties["isLocked"] ?? properties["locked"]) as? Bool
             found.append(device)
         }

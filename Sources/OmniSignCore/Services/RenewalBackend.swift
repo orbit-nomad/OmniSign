@@ -3,6 +3,7 @@ import Foundation
 public protocol RenewalBackend: DeviceProviding {
     var isDemo: Bool { get }
     var preferredClock: (any ClockProtocol)? { get }
+    func inspect(_ app: SignedApp, devices: [ManagedDevice]) async -> SignedApp
     func probe() async -> EnvironmentReport
     func renew(_ job: RenewalJob, app: SignedApp, device: ManagedDevice,
                progress: @escaping @Sendable (RenewalStage, Double) -> Void) async throws -> RenewalOutcome
@@ -11,6 +12,7 @@ public protocol RenewalBackend: DeviceProviding {
 }
 
 public extension RenewalBackend {
+    func inspect(_ app: SignedApp, devices: [ManagedDevice]) async -> SignedApp { app }
     var preferredClock: (any ClockProtocol)? { nil }
     func cancel(jobID: UUID) async {}
     func initialSnapshot() async -> SchedulerSnapshot? { nil }
@@ -19,7 +21,7 @@ public extension RenewalBackend {
 public struct LiveRenewalBackend: RenewalBackend {
     public let isDemo = false
     private let inspector: EnvironmentInspector
-    private let discovery: DeviceDiscoveryService
+    let discovery: DeviceDiscoveryService
     private let pipeline: SigningPipeline
 
     public init(inspector: EnvironmentInspector, discovery: DeviceDiscoveryService, pipeline: SigningPipeline) {
@@ -27,6 +29,12 @@ public struct LiveRenewalBackend: RenewalBackend {
         self.discovery = discovery
         self.pipeline = pipeline
     }
+
+    public func inspect(_ app: SignedApp, devices: [ManagedDevice]) async -> SignedApp {
+        await pipeline.inspect(app, devices: devices)
+    }
+
+    func recoverProfiles() async throws { try await pipeline.recoverProfiles() }
 
     public func probe() async -> EnvironmentReport { await inspector.inspect() }
     public func discoverDevices() async throws -> [ManagedDevice] { try await discovery.discover() }

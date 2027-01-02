@@ -74,13 +74,14 @@ func entitlementsPlistData(teamID: String = sampleTeamID,
     return Data(plist.utf8)
 }
 
-func appsInventoryJSON(bundleIDs: [String], version: String = "2.4.0") throws -> Data {
+func appsInventoryJSON(bundleIDs: [String], version: String = "2.4.0", build: String = "141") throws -> Data {
     let apps: [[String: Any]] = bundleIDs.map { bundleID in
         [
             "bundleIdentifier": bundleID,
             "name": bundleID.split(separator: ".").last.map(String.init) ?? bundleID,
             "version": version,
-            "bundleVersion": "142",
+            "bundleVersion": build,
+            "url": "file:///private/var/containers/Bundle/Application/TEST/\(bundleID).app/",
             "appClip": false,
             "builtByDeveloper": true,
             "removable": true,
@@ -101,6 +102,7 @@ func buildSettingsJSON(bundleIDs: [String]) throws -> Data {
                 "PRODUCT_BUNDLE_IDENTIFIER": bundleID,
                 "FULL_PRODUCT_NAME": "\(name).app",
                 "PRODUCT_NAME": name,
+                "DEVELOPMENT_TEAM": sampleTeamID, "CURRENT_PROJECT_VERSION": "141",
             ],
         ]
     }
@@ -388,10 +390,12 @@ func makeApp(id: UUID = UUID(),
              profileUUID: UUID? = nil,
              expirationDate: Date? = nil,
              isWatchCompanion: Bool = false) -> SignedApp {
-    SignedApp(id: id, bundleID: bundleID, displayName: displayName, projectPath: projectPath,
+    var app = SignedApp(id: id, bundleID: bundleID, displayName: displayName, projectPath: projectPath,
               scheme: scheme, configuration: configuration, platform: platform, teamID: teamID,
               profileUUID: profileUUID, expirationDate: expirationDate,
               isWatchCompanion: isWatchCompanion)
+    app.destination = Destination(deviceID: stableID(samplePhoneUDID), automatic: true)
+    return app
 }
 
 func makeProfile(uuid: UUID = UUID(),
@@ -424,6 +428,17 @@ actor SchedulerTestBackend: RenewalBackend {
     private var failure: RenewalError?
     private var gate: Gate?
     private var offline = false
+    private var verifiedPhone: InstallReceipt?
+
+    func setVerifiedPhone(_ receipt: InstallReceipt) { verifiedPhone = receipt }
+
+    func inspect(_ app: SignedApp, devices: [ManagedDevice]) async -> SignedApp {
+        guard let verifiedPhone else { return app }
+        var result = app
+        result.phoneReceipt = verifiedPhone
+        result.verificationPending = true
+        return result
+    }
 
     private(set) var renewCallCount = 0
     private(set) var cancelCallCount = 0
@@ -580,7 +595,7 @@ func makePipelineFixture(
     let projectURL = directory.url("\(scheme).xcodeproj")
     try FileManager.default.createDirectory(at: projectURL, withIntermediateDirectories: true)
     let store = StateStore(directory: directory.url("State"), mode: .live)
-    let app = makeApp(id: appID, bundleID: bundleID, displayName: scheme,
+    var app = makeApp(id: appID, bundleID: bundleID, displayName: scheme,
                       projectPath: projectURL.path, scheme: scheme,
                       isWatchCompanion: isWatchCompanion)
     let device = makeDevice()
@@ -589,6 +604,16 @@ func makePipelineFixture(
     try FileManager.default.createDirectory(at: productsURL, withIntermediateDirectories: true)
     let productName = bundleID.split(separator: ".").last.map(String.init) ?? "App"
     try makeAppBundle(at: productsURL.appendingPathComponent("\(productName).app"), bundleID: bundleID)
+    if isWatchCompanion {
+        let url = productsURL.appendingPathComponent("\(productName).app/Watch/Companion.app")
+        try makeAppBundle(at: url, bundleID: bundleID + ".watchkitapp")
+        var meta = try DeploymentPackage.info(url)
+        meta["WKCompanionAppBundleIdentifier"] = bundleID
+        try PropertyListSerialization.data(fromPropertyList: meta, format: .xml, options: 0)
+            .write(to: url.appendingPathComponent("Info.plist"))
+        app.destination?.watchID = stableID(samplePadUDID)
+        app.destination?.watchBundleID = bundleID + ".watchkitapp"
+    }
     let installed = allBundleIDs + extraInstalledBundleIDs
     let resolvedProfile = try profileData ?? Fixtures.profilePlist()
     let script = DeferredCommandHandler()
@@ -602,7 +627,7 @@ func makePipelineFixture(
                            directory: directory.url, profileData: resolvedProfile,
                            entitlementsData: entitlementsPlistData(bundleID: bundleID),
                            appsJSON: try appsInventoryJSON(bundleIDs: installed),
-                           buildSettingsJSON: try buildSettingsJSON(bundleIDs: allBundleIDs))
+                           buildSettingsJSON: try buildSettingsJSON(bundleIDs: Array(Set(allBundleIDs + [bundleID]))))
 }
 
 /// Default command handler for the live signing pipeline happy-path.
@@ -614,19 +639,55 @@ func defaultPipelineHandler(_ fixture: PipelineFixture) -> @Sendable (Command) a
             }
             return .success()
         }
+        let path = command.arguments.last ?? ""
+        let extraBundle = path.contains("Companion.app") ? fixture.app.destination?.watchBundleID :
+            (path.contains("PulseRead.app") ? "com.orbitnomad.PulseRead" : nil)
         if command.toolName == "security" {
-            if command.arguments.first == "cms" { return .success(fixture.profileData) }
+            if command.arguments.first == "cms" {
+                guard let extraBundle else { return .success(fixture.profileData) }
+                return .success(try mutatedProfileData {
+                    if extraBundle.hasSuffix(".watchkitapp") {
+                        $0["UUID"] = "D760DC25-99B9-4DBB-9B29-D8AAFB540DDB"
+                    }
+                    var ent = $0["Entitlements"] as! [String:Any]
+                    ent["application-identifier"] = sampleTeamID + "." + extraBundle
+                    $0["Entitlements"] = ent
+                })
+            }
             if command.arguments.first == "find-identity" {
                 return .success(Data("1) ABC \"Apple Development: Test (\(sampleTeamID))\"".utf8))
             }
         }
         if command.toolName == "codesign" {
-            if command.arguments.first == "-d" { return .success(fixture.entitlementsData) }
+            if command.arguments.first == "-d" { return .success(extraBundle.map { entitlementsPlistData(bundleID: $0) } ?? fixture.entitlementsData) }
             return .success()
         }
         if command.toolName == "xcrun" {
-            return .success(fixture.appsJSON)
+            if command.hasArgument("devices") {
+                return .success(Data("""
+                {"result":{"devices":[{"identifier":"\(samplePadUDID)","hardwareProperties":{"udid":"\(samplePadUDID)","productType":"Watch4,5","platform":"watchOS"},"deviceProperties":{"name":"Watch"},"connectionProperties":{"pairingState":"paired","tunnelState":"connected","companionDeviceIdentifier":"\(samplePhoneUDID)"}}]}}
+                """.utf8))
+            }
+            if command.hasArgument("processes") { return .success(Data(#"{"result":{"runningProcesses":[]}}"#.utf8)) }
+            if command.hasArgument("profile") {
+                let uuid = command.hasArgument(samplePadUDID) ? "D760DC25-99B9-4DBB-9B29-D8AAFB540DDB" : sampleProfileUUID.uuidString
+                return .success(Data("""
+                {"result":{"provisioningProfiles":[{"uuid":"\(uuid)","expirationDate":"2026-12-08T08:00:00Z"}]}}
+                """.utf8))
+            }
+            let watch = command.hasArgument(samplePadUDID)
+            let current = await fixture.runner.commands.reversed().prefix { !$0.hasArgument("-showBuildSettings") }
+            let installed = current.contains { $0.hasArgument("install") && $0.hasArgument(watch ? samplePadUDID : samplePhoneUDID) }
+            if watch, let id = fixture.app.destination?.watchBundleID {
+                return .success(try appsInventoryJSON(bundleIDs: [id], build: installed ? "142" : "141"))
+            }
+            let data = String(decoding: fixture.appsJSON, as: UTF8.self)
+            return .success(installed ? Data(data.replacingOccurrences(of: "\"141\"", with: "\"142\"").utf8) : fixture.appsJSON)
         }
         throw ProcessError.unexpectedCommand
     }
+}
+
+extension RenewalPolicy {
+    static let managed = RenewalPolicy(renewalThreshold: 72 * 3600, checkInterval: 4 * 3600)
 }

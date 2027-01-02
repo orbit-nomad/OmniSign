@@ -84,7 +84,15 @@ public actor DemoRenewalBackend: RenewalBackend {
             applicationIdentifier: team + "." + app.bundleID, creationDate: end, expirationDate: expiration,
             provisionedDeviceUDIDs: [device.udid], platforms: ["iOS"], entitlements: [:], getTaskAllow: true)
         progress(stages.last ?? .verifying, 1)
-        return RenewalOutcome(appID: app.id, deviceID: device.id, installedVersion: app.installedVersion ?? "1.0",
+        var result = RenewalOutcome(appID: app.id, deviceID: device.id, installedVersion: app.installedVersion ?? "1.0",
                               newExpiration: expiration, profile: profile, buildDuration: end.timeIntervalSince(start))
+        result.phoneReceipt = InstallReceipt(deviceID: device.id, bundleID: app.bundleID,
+            build: result.installedVersion ?? "1.0", profile: profile.uuid, expires: expiration, verifiedAt: end)
+        if app.isWatchCompanion, let watch = scenario.devices.first(where: { $0.companionDeviceID == device.id }) {
+            result.watchReceipt = InstallReceipt(deviceID: watch.id, bundleID: app.bundleID + ".watch",
+                build: result.installedVersion ?? "1.0", profile: UUID(), expires: expiration.addingTimeInterval(-120), verifiedAt: end)
+            result.newExpiration = expiration.addingTimeInterval(-120)
+        }
+        return result
     }
 }

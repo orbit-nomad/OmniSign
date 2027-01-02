@@ -28,6 +28,7 @@ public actor SingleInstanceLock {
 
     public func release() {
         if descriptor >= 0 {
+            _ = flock(descriptor, LOCK_UN)
             close(descriptor)
             descriptor = -1
         }

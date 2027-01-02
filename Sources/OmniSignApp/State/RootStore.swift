@@ -81,8 +81,25 @@ struct AppPlacement: Identifiable {
     var id: ID { ID(app: app.id, device: device?.id) }
 
     func remaining(at now: Date) -> TimeInterval? { expiration?.timeIntervalSince(now) }
-    func health(at now: Date, policy: RenewalPolicy) -> HealthLevel {
-        healthLevel(remaining: remaining(at: now), job: job?.state, policy: policy)
+    var deviceJob: RenewalJob? {
+        device?.platform == .watch && job?.isPhoneOnly == true ? nil : job
+    }
+
+    var deviceNeedsVerification: Bool {
+        if device?.platform == .iPhone && app.isWatchCompanion { return app.phoneReceipt == nil }
+        return app.needsVerification
+    }
+
+    var deviceExpiration: Date? {
+        device?.platform == .iPhone && app.isWatchCompanion ? app.phoneReceipt?.expires ?? expiration : expiration
+    }
+
+    func health(at now: Date, policy: RenewalPolicy, deviceOnly: Bool = false) -> HealthLevel {
+        let end = deviceOnly ? deviceExpiration : expiration
+        let status = healthLevel(remaining: end?.timeIntervalSince(now), job: deviceJob?.state, policy: policy)
+        let pending = deviceOnly || app.usesPhoneExpiry ?
+            deviceNeedsVerification : app.needsVerification
+        return app.destination != nil && pending ? max(.unverified, status) : status
     }
 }
 
@@ -257,32 +274,52 @@ final class RootStore {
         var keys: Set<String> = []
         return (transientNotices + snapshot.notices).sorted { $0.createdAt > $1.createdAt }
             .filter { notice in
-                keys.insert(notice.dedupeKey).inserted && !dismissed.contains(notice.id)
-                    && (notice.expiresAt.map { $0 > now } ?? true)
+                guard keys.insert(notice.dedupeKey).inserted, !dismissed.contains(notice.id),
+                      notice.expiresAt.map({ $0 > now }) ?? true else { return false }
+                guard notice.dedupeKey.hasPrefix("renewal-"),
+                      let id = UUID(uuidString: String(notice.dedupeKey.dropFirst("renewal-".count))),
+                      let attempt = jobs.first(where: { $0.id == id }) else { return true }
+                return !jobs.prefix(while: { $0.id != id }).contains { later in
+                    guard later.appID == attempt.appID, later.deviceID == attempt.deviceID,
+                          !later.isPhoneOnly || attempt.isPhoneOnly else { return false }
+                    if case .succeeded = later.state { return true }
+                    return false
+                }
             }
     }
 
     var placements: [AppPlacement] {
         snapshot.apps.flatMap { app in
-            let candidates = devices.filter { $0.platform == app.platform }
+            let candidates = devices.filter { app.matches($0, demo: isDemoMode) }
             if candidates.isEmpty {
                 return [AppPlacement(app: app, device: nil, job: nil, expiration: app.expirationDate)]
             }
             return candidates.compactMap { device in
-                if let expirations = app.deviceExpirations, expirations[device.id] == nil { return nil }
+                if isDemoMode, let expirations = app.deviceExpirations, expirations[device.id] == nil { return nil }
                 return placement(app, on: device)
             }
         }
     }
 
     func placement(_ app: SignedApp, on device: ManagedDevice) -> AppPlacement {
+        if isDemoMode, device.platform == .watch,
+           let host = snapshot.apps.first(where: { $0.watchReceipt?.bundleID == app.bundleID && $0.watchReceipt?.deviceID == device.id }) {
+            return AppPlacement(app: app, device: device, job: jobs.first { $0.appID == host.id },
+                                expiration: host.watchReceipt?.expires)
+        }
         let job = jobs.first { $0.appID == app.id && $0.deviceID == device.id }
-        let expiration = app.deviceExpirations.map { $0[device.id] } ?? app.expirationDate
+        let expiration = isDemoMode ? (app.deviceExpirations?[device.id] ?? app.expirationDate) : app.renewalExpiry
         return AppPlacement(app: app, device: device, job: job, expiration: expiration)
     }
 
     func placements(for device: ManagedDevice) -> [AppPlacement] {
-        snapshot.apps.filter { $0.platform == device.platform }.map { placement($0, on: device) }
+        if device.platform == .watch && !isDemoMode {
+            return snapshot.apps.filter { $0.destination?.watchID == device.id }.map { app in
+                AppPlacement(app: app, device: device, job: jobs.first { $0.appID == app.id },
+                             expiration: app.watchReceipt?.expires)
+            }
+        }
+        return snapshot.apps.filter { $0.matches(device, demo: isDemoMode) }.map { placement($0, on: device) }
     }
 
     func shortest(in placements: [AppPlacement]) -> AppPlacement? {
@@ -292,7 +329,7 @@ final class RootStore {
 
     func health(at now: Date, device: ManagedDevice? = nil) -> HealthLevel {
         let entries = device.map { placements(for: $0) } ?? placements
-        return entries.map { $0.health(at: now, policy: snapshot.policy) }.max() ?? .unknown
+        return entries.map { $0.health(at: now, policy: snapshot.policy, deviceOnly: device != nil) }.max() ?? .unknown
     }
 
     func start() {
@@ -301,7 +338,7 @@ final class RootStore {
     }
 
     func switchDemo(_ enabled: Bool) {
-        guard !isClosing, enabled != isDemoMode, transition == nil else { return }
+        guard canSwitchMode, !isClosing, enabled != isDemoMode, transition == nil else { return }
         isSwitching = true
         transition = Task { [weak self] in
             guard let self else { return }
@@ -332,7 +369,7 @@ final class RootStore {
             let inspector = EnvironmentInspector(runner: runner, discovery: discovery, store: persistence)
             self.inspector = inspector
             let pipeline = SigningPipeline(runner: runner, parser: ProvisioningProfileParser(processRunner: runner),
-                                           policy: .init(), store: persistence)
+                                           policy: .init(), store: persistence, profileFolders: SigningPipeline.userProfileFolders)
             backend = LiveRenewalBackend(inspector: inspector, discovery: discovery, pipeline: pipeline)
         }
         self.backend = backend
@@ -474,7 +511,8 @@ final class RootStore {
     }
 
     private func record(_ job: RenewalJob) {
-        let name = "\(appName(job.appID)) → \(deviceName(job.deviceID))"
+        let name = "\(appName(job.appID)) → \(deviceName(job.deviceID))" +
+            (job.isPhoneOnly ? "（仅 iPhone）" : "")
         switch job.state {
         case .pending: log("\(name) 已加入队列")
         case .running(let stage, _, _):
@@ -505,13 +543,14 @@ final class RootStore {
         runInSession { _ in await scheduler.renewAll() }
     }
 
-    func renew(appID: UUID, deviceID: UUID? = nil) {
+    func renew(appID: UUID, deviceID: UUID? = nil, phoneOnly: Bool = false) {
         guard canRenew, let scheduler, let app = snapshot.apps.first(where: { $0.id == appID }) else { return }
-        let ids = deviceID.map { [$0] } ?? devices.filter { $0.platform == app.platform && $0.isPaired }.map(\.id)
+        let target = deviceID == app.destination?.watchID ? app.destination?.deviceID : deviceID
+        let ids = target.map { [$0] } ?? devices.filter { app.matches($0, demo: isDemoMode) && $0.isPaired }.map(\.id)
         runInSession { [self] session in
             for id in ids {
                 guard isCurrent(session) else { return }
-                await scheduler.renew(appID: appID, deviceID: id)
+                await scheduler.renew(appID: appID, deviceID: id, phoneOnly: phoneOnly)
             }
         }
     }
@@ -523,7 +562,7 @@ final class RootStore {
 
     func retry(_ id: UUID) {
         guard let job = jobs.first(where: { $0.id == id }) else { return }
-        renew(appID: job.appID, deviceID: job.deviceID)
+        renew(appID: job.appID, deviceID: job.deviceID, phoneOnly: job.isPhoneOnly)
     }
 
     func dismiss(_ notice: Notice) { dismissed.insert(notice.id) }
@@ -553,6 +592,9 @@ final class RootStore {
         log("找不到 Xcode", kind: .failure)
         return false
     }
+
+    var canAddApp: Bool { canRenew && !isDemoMode }
+    var canSwitchMode: Bool { !isSwitching && running.isEmpty && !CommandLine.arguments.contains("--demo") }
 
     func openWorkbench(_ section: WorkbenchSection? = nil, device: UUID? = nil) {
         if let section { selectedSection = section }
@@ -648,23 +690,15 @@ final class RootStore {
         return profile
     }
 
-    func saveApp(_ app: SignedApp) {
-        guard canRenew, let scheduler else { return }
-        runInSession { [self] session in
-            var apps = await scheduler.snapshot().apps
-            guard isCurrent(session) else { return }
-            if let index = apps.firstIndex(where: { $0.id == app.id }) { apps[index] = app }
-            else { apps.append(app) }
-            await scheduler.replaceApps(apps)
-        }
+    func saveApp(_ app: SignedApp, replacing id: UUID?) async -> Bool {
+        guard canAddApp, let scheduler, isCurrent(sessionID),
+              await scheduler.saveApp(app, replacing: id) else { return false }
+        runInSession { _ in await scheduler.evaluate(trigger: .timer) }
+        return true
     }
 
     func removeApp(_ app: SignedApp) {
-        guard canRenew, let scheduler else { return }
-        runInSession { [self] session in
-            let apps = await scheduler.snapshot().apps.filter { $0.id != app.id }
-            guard isCurrent(session) else { return }
-            await scheduler.replaceApps(apps)
-        }
+        guard canAddApp, let scheduler else { return }
+        runInSession { _ in await scheduler.removeApp(id: app.id) }
     }
 }

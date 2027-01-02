@@ -9,6 +9,8 @@ public struct ManagedDevice: Sendable, Codable, Identifiable, Hashable {
         public var isWireless: Bool { self == .localNetwork }
     }
 
+    public var hardwareID: String?
+    public var architectures: [String]?
     public var id: UUID
     public var udid: String                 // devicectl identifier / UDID
     public var name: String                 // "小林's iPhone"

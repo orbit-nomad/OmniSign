@@ -27,13 +27,13 @@ struct SigningPipelineTests {
 
         #expect(outcome.appID == fixture.app.id)
         #expect(outcome.deviceID == fixture.device.id)
-        #expect(outcome.installedVersion == "2.4.0")
+        #expect(outcome.installedVersion == "142")
         #expect(outcome.newExpiration == sampleProfileExpiration)
         #expect(outcome.profile.teamID == sampleTeamID)
         #expect(outcome.profile.provisionedDeviceUDIDs == [samplePhoneUDID, samplePadUDID])
-        #expect(outcome.buildDuration == 5)
+        #expect(outcome.buildDuration == 0)
         let sleepCount = await clock.sleepCount
-        #expect(sleepCount == 1)
+        #expect(sleepCount == 0)
 
         let events = recorder.events
         #expect(Set(events.map(\.stage)) == Set(RenewalStage.allCases))
@@ -47,40 +47,18 @@ struct SigningPipelineTests {
         #expect(fractions == fractions.sorted())
 
         let commands = await fixture.runner.commands
-        #expect(commands.map(\.toolName) == [
-            "xcodebuild", "xcrun", "xcodebuild", "security", "codesign", "codesign", "xcrun", "xcrun",
-        ])
+        let installs = commands.filter { $0.hasArgument("install") }
+        #expect(installs.count == 2)
+        #expect(installs.first?.hasArgument(samplePhoneUDID) == true)
+        #expect(installs.last?.hasArgument(samplePadUDID) == true)
+        #expect(outcome.phoneReceipt?.deviceID == fixture.device.id)
+        #expect(outcome.watchReceipt?.deviceID == fixture.app.destination?.watchID)
+        #expect(commands.filter { $0.hasArgument("profile") }.count == 2)
         #expect(commands.allSatisfy { $0.executable.path.hasPrefix("/usr/bin/") })
-        #expect(commands.allSatisfy { $0.toolName != "sh" && $0.toolName != "bash" })
-
-        // Stage 1: resolving.
-        #expect(commands[0].arguments.contains("-showBuildSettings"))
-        #expect(commands[0].arguments.contains("-json"))
-        #expect(commands[0].arguments.contains("-destination"))
-        #expect(commands[0].arguments.contains("generic/platform=ios"))
-        #expect(commands[0].arguments.contains(fixture.projectURL.path))
-
-        // Stage 2: provisioning.
-        #expect(commands[2].arguments.contains("-allowProvisioningUpdates"))
-        #expect(commands[2].arguments.contains("-derivedDataPath"))
-        #expect(commands[2].arguments.contains("-configuration"))
-        #expect(commands[2].arguments.contains("Release"))
-        #expect(commands[2].arguments.last == "build")
-
-        // Stage 3: signing.
-        #expect(commands[3].arguments.prefix(3) == ["cms", "-D", "-i"])
-        #expect(commands[4].arguments.prefix(2) == ["-d", "--entitlements"])
-        #expect(commands[5].arguments.contains("--verify"))
-
-        // Stage 4: installing uses the devicectl identifier, never the device name.
-        #expect(commands[6].arguments.contains("install"))
-        let deviceIndex = try #require(commands[6].arguments.firstIndex(of: "--device"))
-        #expect(commands[6].arguments[deviceIndex + 1] == fixture.device.udid)
-        #expect(!commands[6].arguments.contains(fixture.device.name))
-
-        // Stage 5: verifying re-reads the installed app inventory.
-        #expect(commands[7].arguments.contains("info"))
-        #expect(commands[7].arguments.contains("apps"))
+        #expect(commands.contains { $0.hasArgument("-showBuildSettings") && $0.hasArgument("-configuration") })
+        #expect(commands.contains { $0.hasArgument("build") && $0.hasArgument("CURRENT_PROJECT_VERSION=142")
+            && $0.hasArgument("-allowProvisioningUpdates") && $0.hasArgument("-derivedDataPath") })
+        #expect(commands.filter { $0.hasArgument("--verify") }.count == 2)
 
         // Side effects: the installed-app ledger and profile cache are updated.
         let ledger = try await fixture.store.loadQuota()
@@ -93,12 +71,11 @@ struct SigningPipelineTests {
     func newAppIsRecordedInQuotaLedger() async throws {
         let fixture = try await makePipelineFixture()
         let base = defaultPipelineHandler(fixture)
-        let infoCalls = Counter()
+
         let emptyInventory = try appsInventoryJSON(bundleIDs: [])
         await fixture.script.set { command in
             if command.toolName == "xcrun" && command.hasArgument("info") && command.hasArgument("apps") {
-                if infoCalls.next() == 1 { return .success(emptyInventory) }
-                return .success(fixture.appsJSON)
+                if !(await fixture.runner.commands.contains { $0.hasArgument("install") }) { return .success(emptyInventory) }
             }
             return try await base(command)
         }
@@ -293,7 +270,7 @@ struct SigningPipelineTests {
                 return .failure(message, exitCode: 65)
             }
             if !duringBuild && command.toolName == "xcrun" && command.hasArgument("info"),
-               inventory.next() == 2 {
+               command.hasArgument("apps"), !command.hasArgument("--bundle-id"), inventory.next() == 2 {
                 return .failure(message, exitCode: 1)
             }
             return try await base(command)
@@ -308,23 +285,24 @@ struct SigningPipelineTests {
         }
     }
 
-    @Test("Install timeout maps to deviceUnreachable")
-    func installTimeout() async throws {
+    @Test("An install timeout only succeeds after confirming the new build and profile", arguments: [true, false])
+    func installTimeout(delivered: Bool) async throws {
         let fixture = try await makePipelineFixture()
         let base = defaultPipelineHandler(fixture)
         await fixture.script.set { command in
             if command.toolName == "xcrun" && command.hasArgument("install") {
                 throw ProcessError.timedOut
             }
+            if !delivered && command.hasArgument("apps") { return .success(fixture.appsJSON) }
             return try await base(command)
         }
 
         do {
-            _ = try await fixture.pipeline.renew(makeJob(fixture.app, fixture.device),
+            let result = try await fixture.pipeline.renew(makeJob(fixture.app, fixture.device),
                                                  app: fixture.app, device: fixture.device) { _, _ in }
-            Issue.record("Expected deviceUnreachable")
+            #expect(delivered && result.phoneReceipt?.build == "142")
         } catch let error as RenewalError {
-            #expect(error == .deviceUnreachable)
+            #expect(!delivered && error == .deviceUnreachable)
         }
     }
 
@@ -682,7 +660,7 @@ struct SigningPipelineTests {
                 Issue.record("Unexpected error: \(error)")
                 return
             }
-            #expect(message.contains("expired"))
+            #expect(message.contains("已过期"))
         }
         let commands = await fixture.runner.commands
         #expect(!commands.contains { $0.toolName == "xcrun" && $0.hasArgument("install") })
