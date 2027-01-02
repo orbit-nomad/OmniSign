@@ -83,7 +83,7 @@ struct SettingsView: View {
             }
             Section("运行模式") {
                 Toggle("演示模式", isOn: Binding(get: { store.isDemoMode }, set: store.switchDemo))
-                    .disabled(store.isSwitching)
+                    .disabled(!store.canSwitchMode)
                 Text("演示使用模拟设备、签名结果和 60 倍速时钟。").font(OS.Font.caption).foregroundStyle(.secondary)
             }
         }

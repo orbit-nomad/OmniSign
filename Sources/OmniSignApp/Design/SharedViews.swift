@@ -4,6 +4,26 @@ import SwiftUI
 // Use SwiftUI’s property wrapper on toolchains that do not bundle its State macro.
 typealias ViewState<Value> = SwiftUI.State<Value>
 
+struct RefreshDevicesButton: View {
+    let store: RootStore
+
+    var body: some View {
+        Button(action: store.scan) {
+            Label {
+                Text("刷新")
+            } icon: {
+                if store.isScanning {
+                    ProgressView().controlSize(.small)
+                } else {
+                    Image(systemName: "arrow.clockwise")
+                }
+            }
+        }
+        .disabled(!store.canRefresh)
+        .help("刷新设备状态 (⌘R)")
+    }
+}
+
 struct StageProgress: View {
     let stage: RenewalStage
     let progress: Double

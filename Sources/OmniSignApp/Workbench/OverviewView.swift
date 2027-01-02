@@ -11,11 +11,8 @@ struct OverviewView: View {
                     HStack(spacing: OS.Space.s) {
                         HealthStatusPill(level: store.health(at: now))
                         Spacer()
-                        if store.isScanning { ProgressView().controlSize(.small) }
-                        Button("扫描设备", systemImage: "antenna.radiowaves.left.and.right") { store.scan() }
-                            .omniGlassButton()
-                            .disabled(store.isScanning || store.isSwitching)
-                        Button("全部立即续签", systemImage: "arrow.clockwise") { store.renewAll() }
+                        RefreshDevicesButton(store: store).omniGlassButton()
+                        Button("全部立即续签", systemImage: "signature") { store.renewAll() }
                             .omniGlassButton(prominent: true)
                             .disabled(!store.canRenew || store.snapshot.apps.isEmpty)
                     }
