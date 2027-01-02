@@ -27,7 +27,7 @@ struct CountdownRing: View {
     let level: HealthLevel
     var progress: Double?
     var symbol: String?
-    var label = "有效期"
+    var label = tr("Validity", "Validità", "有效期")
     var size = OS.Metric.ring
     var lineWidth = OS.Metric.ringLine
     var hud = false
@@ -52,6 +52,9 @@ struct CountdownRing: View {
             if let symbol {
                 Image(systemName: symbol)
                     .font(OS.Font.hudTitle)
+            } else if progress == nil, let remaining, remaining <= 0 {
+                Image(systemName: "exclamationmark")
+                    .font(OS.Font.ringValue)
             } else {
                 Text(progress.map(Formatting.percent) ?? Formatting.countdown(remaining, compact: true))
                     .font(OS.Font.ringValue)

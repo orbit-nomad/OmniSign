@@ -29,3 +29,21 @@ public struct DiagnosticCheck: Sendable, Codable, Identifiable, Hashable {
     }
 }
 public enum Remediation: String, Sendable, Codable { case openXcode, installCommandLineTools, openDeveloperSettings, openWorkbench }
+
+extension DiagnosticCheck.ID {
+    var displayName: String {
+        switch self {
+        case .xcodeInstalled: "Xcode"
+        case .commandLineTools: "Command Line Tools"
+        case .xcodeAccount: tr("Xcode account", "Account Xcode", "Xcode 账户")
+        case .signingIdentity: tr("Signing certificate", "Certificato di firma", "签名证书")
+        case .developerMode: tr("Developer Mode", "Modalità sviluppatore", "开发者模式")
+        case .wirelessPairing: tr("Wireless pairing", "Abbinamento wireless", "无线配对")
+        case .deviceReachability: tr("Connection", "Connessione", "设备连接")
+        case .diskSpace: tr("Disk space", "Spazio su disco", "磁盘空间")
+        case .profileDirectory: tr("Profiles", "Profili", "描述文件")
+        case .quota: tr("Personal Team quota", "Limiti del team personale", "个人团队配额")
+        case .network: tr("Network", "Rete", "网络")
+        }
+    }
+}

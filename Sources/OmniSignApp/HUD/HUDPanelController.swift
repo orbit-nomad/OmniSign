@@ -460,6 +460,8 @@ private struct HUDSurface: View {
         .coordinateSpace(name: "HUD")
         .onPreferenceChange(HUDHitFrames.self) { frames in controller.setHitFrames(frames) }
         .onChange(of: store.devices.count) { controller.layout() }
+        .id(store.language)
+        .environment(\.locale, store.language.locale)
         .environment(\.colorScheme, .dark)
         .preferredColorScheme(.dark)
     }

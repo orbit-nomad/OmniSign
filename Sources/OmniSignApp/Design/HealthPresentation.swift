@@ -18,22 +18,23 @@ struct HealthPresentation {
         switch level {
         case .healthy:
             (color, contrastColor, glow, symbol, label, period, base, amplitude, blur) =
-                (Status.healthy, Status.healthyContrast, Glow.healthy, "checkmark.seal.fill", "健康", 4, 0.10, 0.12, 10)
+                (Status.healthy, Status.healthyContrast, Glow.healthy, "checkmark.seal.fill", tr("Up to date", "In regola", "健康"), 4, 0.10, 0.12, 10)
         case .warning:
             (color, contrastColor, glow, symbol, label, period, base, amplitude, blur) =
-                (Status.warning, Status.warningContrast, Glow.warning, "clock", "即将过期", 2.8, 0.25, 0.30, 14)
+                (Status.warning, Status.warningContrast, Glow.warning, "clock", tr("Expiring soon", "In scadenza", "即将过期"), 2.8, 0.25, 0.30, 14)
         case .urgent:
             (color, contrastColor, glow, symbol, label, period, base, amplitude, blur) =
-                (Status.urgent, Status.urgentContrast, Glow.urgent, "clock.badge.exclamationmark", "紧急", 1.6, 0.40, 0.45, 18)
+                (Status.urgent, Status.urgentContrast, Glow.urgent, "clock.badge.exclamationmark", tr("Urgent", "Urgente", "紧急"), 1.6, 0.40, 0.45, 18)
         case .failed:
             (color, contrastColor, glow, symbol, label, period, base, amplitude, blur) =
-                (Status.urgent, Status.urgentContrast, Glow.urgent, "exclamationmark.triangle.fill", "需要处理", 1.6, 0.40, 0.45, 18)
+                (Status.urgent, Status.urgentContrast, Glow.urgent, "exclamationmark.triangle.fill", tr("Needs attention", "Da controllare", "需要处理"), 1.6, 0.40, 0.45, 18)
         case .renewing:
             (color, contrastColor, glow, symbol, label, period, base, amplitude, blur) =
-                (Status.renewing, Status.renewingContrast, Glow.renewing, "arrow.triangle.2.circlepath", "续签中", 1.2, 0.30, 0.40, 14)
+                (Status.renewing, Status.renewingContrast, Glow.renewing, "arrow.triangle.2.circlepath", tr("Renewing", "Rinnovo in corso", "续签中"), 1.2, 0.30, 0.40, 14)
         case .unknown:
+            let text = tr("No status", "Nessun dato", "暂无状态")
             (color, contrastColor, glow, symbol, label, period, base, amplitude, blur) =
-                (Status.neutral, Status.neutral, .clear, "questionmark.circle", "暂无状态", 0, 0, 0, 0)
+                (Status.neutral, Status.neutral, .clear, "questionmark.circle", text, 0, 0, 0, 0)
         }
     }
 }

@@ -48,7 +48,7 @@ public struct DemoDataProvider: DeviceProviding {
                              state: .running(stage: .signing, startedAt: start, progress: 0.42),
                              createdAt: start, trigger: .launch)
         let failed = RenewalJob(id: stableID("demo-notes-job"), appID: notes.id, deviceID: pad.id,
-                                state: .failed(attempt: 1, error: .configurationInvalid("演示项目配置无效"), nextRetryAt: nil),
+                                state: .failed(attempt: 1, error: .configurationInvalid(tr("Invalid demo configuration", "Configurazione demo non valida", "演示配置无效")), nextRetryAt: nil),
                                 createdAt: start.addingTimeInterval(-3600), trigger: .timer, attempt: 1)
         return DemoScenario(devices: [phone, pad, watch], apps: [healthy, habit, focus, sketch, notes, focusWatch],
             simulatedNow: start, speed: 60,

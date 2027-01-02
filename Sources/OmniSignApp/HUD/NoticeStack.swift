@@ -26,7 +26,9 @@ struct NoticeStack: View {
                                     .animation(OS.Motion.toastOut)))
                 }
                 if notices.count > OS.Metric.maxToasts {
-                    Button("还有 \(notices.count - OS.Metric.maxToasts) 条提醒") { store.openWorkbench(.overview) }
+                    Button(tr("\(notices.count - OS.Metric.maxToasts) more alerts",
+                              "Altri avvisi · \(notices.count - OS.Metric.maxToasts)",
+                              "另有 \(notices.count - OS.Metric.maxToasts) 条提醒")) { store.openWorkbench(.overview) }
                         .omniGlassButton()
                         .hudHitArea()
                         .font(OS.Font.hudCaption)
@@ -65,10 +67,10 @@ struct NoticeCard: View {
                         }
                     }
                     Spacer(minLength: 0)
-                    Button("关闭", systemImage: "xmark") { store.dismiss(notice) }
+                    Button(tr("Close", "Chiudi", "关闭"), systemImage: "xmark") { store.dismiss(notice) }
                         .labelStyle(.iconOnly)
                         .buttonStyle(.borderless)
-                        .help("关闭提醒")
+                        .help(tr("Dismiss alert", "Chiudi avviso", "关闭提醒"))
                 }
                 let actions = Array(notice.actions.filter { $0 != .dismiss }.prefix(2))
                 if !actions.isEmpty {
@@ -79,7 +81,7 @@ struct NoticeCard: View {
                                 Button(action.title) { store.perform(action, from: notice) }
                                     .omniGlassButton()
                                     .disabled(store.isDemoMode && action.requiresLive)
-                                    .help(store.isDemoMode && action.requiresLive ? "演示模式不可用" : action.title)
+                                    .help(store.isDemoMode && action.requiresLive ? tr("Unavailable in demo", "Non disponibile in demo", "演示模式不可用") : action.title)
                             }
                         }
                     }
@@ -146,13 +148,13 @@ struct NoticeCard: View {
 extension Notice.Action {
     var title: String {
         switch self {
-        case .renewAll: "全部续签"
-        case .renewApp: "立即续签"
-        case .openWorkbench: "查看详情"
-        case .openXcode: "打开 Xcode"
-        case .openDeveloperSettings: "查看步骤"
-        case .retryJob: "重试"
-        case .dismiss: "关闭"
+        case .renewAll: tr("Renew all", "Rinnova tutte", "全部续签")
+        case .renewApp: tr("Renew now", "Rinnova ora", "立即续签")
+        case .openWorkbench: tr("Details", "Dettagli", "详情")
+        case .openXcode: tr("Open Xcode", "Apri Xcode", "打开 Xcode")
+        case .openDeveloperSettings: tr("Instructions", "Istruzioni", "查看步骤")
+        case .retryJob: tr("Retry", "Riprova", "重试")
+        case .dismiss: tr("Close", "Chiudi", "关闭")
         }
     }
 

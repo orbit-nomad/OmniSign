@@ -11,11 +11,17 @@ struct EnvironmentDoctorView: View {
             AdaptiveGlassContainer(spacing: OS.Space.s) {
                 HStack(spacing: OS.Space.s) {
                     let checks = store.diagnostics
-                    diagnosticBadge("\(checks.count { $0.status == .pass }) 通过",
+                    diagnosticBadge(tr("\(checks.count { $0.status == .pass }) passed",
+                                       "\(checks.count { $0.status == .pass }) superati",
+                                       "\(checks.count { $0.status == .pass }) 项通过"),
                                     symbol: "checkmark.circle.fill", color: OS.Color.Status.healthy)
-                    diagnosticBadge("\(checks.count { $0.status == .warn }) 警告",
+                    diagnosticBadge(tr("Warnings · \(checks.count { $0.status == .warn })",
+                                       "Avvisi · \(checks.count { $0.status == .warn })",
+                                       "警告 · \(checks.count { $0.status == .warn })"),
                                     symbol: "exclamationmark.triangle.fill", color: OS.Color.Status.warning)
-                    diagnosticBadge("\(checks.count { $0.status == .fail }) 失败",
+                    diagnosticBadge(tr("Errors · \(checks.count { $0.status == .fail })",
+                                       "Errori · \(checks.count { $0.status == .fail })",
+                                       "错误 · \(checks.count { $0.status == .fail })"),
                                     symbol: "xmark.octagon.fill", color: OS.Color.Status.urgent)
                     Spacer()
                     if store.isChecking { ProgressView().controlSize(.small) }
@@ -30,8 +36,11 @@ struct EnvironmentDoctorView: View {
             }
             group("Xcode", ids: [.xcodeInstalled, .commandLineTools])
             group("Apple ID", ids: [.xcodeAccount, .signingIdentity, .quota])
-            group("设备", ids: [.wirelessPairing, .developerMode, .deviceReachability])
-            group("系统", ids: [.diskSpace, .profileDirectory, .network])
+            group(localized("设备"), ids: [.wirelessPairing, .developerMode, .deviceReachability])
+            group(localized("系统"), ids: [.diskSpace, .profileDirectory, .network])
+        }
+        .onChange(of: store.needsLocalizedDiagnostics, initial: true) {
+            if store.needsLocalizedDiagnostics { store.inspect() }
         }
         .task(id: store.diagnostics) {
             let checks = store.diagnostics
@@ -59,7 +68,7 @@ struct EnvironmentDoctorView: View {
                                     .foregroundStyle(HealthPresentation(presentation.level).contrastColor)
                                     .accessibilityLabel(presentation.label)
                                 VStack(alignment: .leading, spacing: OS.Space.xxs) {
-                                    Text(store.isDemoMode ? diagnosticTitle(check.id) : check.title)
+                                    Text(check.title)
                                         .font(OS.Font.headline)
                                     Text(check.detail).font(OS.Font.callout).foregroundStyle(.secondary)
                                         .textSelection(.enabled)
@@ -69,7 +78,7 @@ struct EnvironmentDoctorView: View {
                                     Button(remediationTitle(for: action)) { store.remediate(action) }
                                         .omniGlassButton()
                                         .disabled(store.isDemoMode)
-                                        .help(store.isDemoMode ? "演示模式不可用" : remediationTitle(for: action))
+                                        .help(store.isDemoMode ? localized("演示模式不可用") : remediationTitle(for: action))
                                 }
                             }
                         }
@@ -90,37 +99,22 @@ struct EnvironmentDoctorView: View {
 
     private func style(_ status: DiagnosticCheck.Status) -> (symbol: String, level: HealthLevel, label: String) {
         switch status {
-        case .pass: ("checkmark.circle.fill", .healthy, "通过")
-        case .warn: ("exclamationmark.triangle.fill", .warning, "警告")
-        case .fail: ("xmark.octagon.fill", .failed, "失败")
-        case .unknown: ("circle.dashed", .unknown, "未知")
+        case .pass: ("checkmark.circle.fill", .healthy, localized("通过"))
+        case .warn: ("exclamationmark.triangle.fill", .warning, localized("警告"))
+        case .fail: ("xmark.octagon.fill", .failed, localized("失败"))
+        case .unknown: ("circle.dashed", .unknown, localized("未知"))
         }
     }
 
     private func remediationTitle(for action: Remediation) -> String {
         switch action {
-        case .openXcode: "打开 Xcode"
-        case .installCommandLineTools: "安装命令行工具"
-        case .openDeveloperSettings: "查看步骤"
-        case .openWorkbench: "查看主控台"
+        case .openXcode: localized("打开 Xcode")
+        case .installCommandLineTools: localized("安装命令行工具")
+        case .openDeveloperSettings: localized("查看步骤")
+        case .openWorkbench: localized("查看主控台")
         }
     }
 
-    private func diagnosticTitle(_ id: DiagnosticCheck.ID) -> String {
-        switch id {
-        case .xcodeInstalled: "Xcode"
-        case .commandLineTools: "Command Line Tools"
-        case .xcodeAccount: "Xcode 账号"
-        case .signingIdentity: "Apple Development"
-        case .developerMode: "开发者模式"
-        case .wirelessPairing: "无线配对"
-        case .deviceReachability: "设备连接"
-        case .diskSpace: "磁盘空间"
-        case .profileDirectory: "描述文件"
-        case .quota: "免费账号配额"
-        case .network: "网络"
-        }
-    }
 }
 
 struct DeveloperModeGuide: View {

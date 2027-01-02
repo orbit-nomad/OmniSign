@@ -46,7 +46,7 @@ struct EdgePillHUDView: View {
                         .frame(width: OS.Metric.edgeRing, height: OS.Metric.edgeRing)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("打开主控台")
+                .accessibilityLabel(tr("Open OmniSign", "Apri OmniSign", "打开 OmniSign"))
             } else {
                 ForEach(devices) { device in deviceRing(device, now: now) }
             }
@@ -89,10 +89,10 @@ struct EdgePillHUDView: View {
                     dragging = false
                 })
         .contextMenu {
-            Button("立即全部续签") { store.renewAll() }.disabled(!store.canRenew)
-            Button("切换到刘海模式") { store.hudMode = .notch }
-            Button("隐藏 HUD") { store.hudMode = .hidden }
-            Button("设置…") { store.openWorkbench(.settings) }
+            Button(tr("Renew all", "Rinnova tutte", "全部续签")) { store.renewAll() }.disabled(!store.canRenew)
+            Button(tr("Use notch", "Usa la tacca", "使用刘海模式")) { store.hudMode = .notch }
+            Button(tr("Off", "Disattivato", "隐藏 HUD")) { store.hudMode = .hidden }
+            Button(tr("Settings…", "Impostazioni…", "设置…")) { store.openWorkbench(.settings) }
         }
     }
 
@@ -141,7 +141,9 @@ struct EdgePillHUDView: View {
                     details(device, now: now)
                 } else if let device = store.devices.first(where: { $0.id == hovering }) {
                     let entries = store.placements(for: device)
-                    Text("\(device.marketingName) · \(Formatting.countdown(store.shortest(in: entries)?.remaining(at: now))) · \(entries.count) 个 App")
+                    Text(tr("\(device.marketingName) · \(Formatting.countdown(store.shortest(in: entries)?.remaining(at: now))) · \(entries.count) apps",
+                            "\(device.marketingName) · \(Formatting.countdown(store.shortest(in: entries)?.remaining(at: now))) · \(entries.count) app",
+                            "\(device.marketingName) · \(Formatting.countdown(store.shortest(in: entries)?.remaining(at: now))) · \(entries.count) 个 App"))
                         .font(OS.Font.hudCaption).monospacedDigit().lineLimit(1)
                         .padding(.horizontal, OS.Space.m)
                         .padding(.vertical, OS.Space.s)
@@ -165,12 +167,12 @@ struct EdgePillHUDView: View {
             HStack {
                 Label(device.name, systemImage: device.platform.symbol).font(OS.Font.hudTitle)
                 Spacer()
-                Button("关闭", systemImage: "xmark") { selected = nil }
+                Button(tr("Close", "Chiudi", "关闭"), systemImage: "xmark") { selected = nil }
                     .labelStyle(.iconOnly)
                     .buttonStyle(.borderless)
             }
-            if device.platform == .watch { Text("随 iPhone 伴随部署").font(OS.Font.hudCaption) }
-            if entries.isEmpty { Text("暂无管理中的 App").font(OS.Font.hudBody) }
+            if device.platform == .watch { Text(tr("Managed with iPhone", "Gestito con iPhone", "随 iPhone 伴随部署")).font(OS.Font.hudCaption) }
+            if entries.isEmpty { Text(tr("No apps", "Nessuna app", "暂无 App")).font(OS.Font.hudBody) }
             ScrollView {
                 ForEach(entries) { entry in
                     HStack {
@@ -181,7 +183,7 @@ struct EdgePillHUDView: View {
                         }
                         Spacer()
                         if device.platform != .watch {
-                            Button("续签") { store.renew(appID: entry.app.id, deviceID: device.id) }
+                            Button(tr("Renew", "Rinnova", "续签")) { store.renew(appID: entry.app.id, deviceID: device.id) }
                                 .omniGlassButton()
                                 .controlSize(.small)
                                 .disabled(!store.canRenew || entry.job?.isActive == true)
@@ -190,7 +192,7 @@ struct EdgePillHUDView: View {
                 }
             }
             .frame(maxHeight: OS.Metric.toastMaxHeight)
-            Button("打开主控台") { store.openWorkbench(.devices, device: device.id) }
+            Button(tr("Open OmniSign", "Apri OmniSign", "打开 OmniSign")) { store.openWorkbench(.devices, device: device.id) }
                 .omniGlassButton()
                 .controlSize(.small)
         }

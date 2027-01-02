@@ -70,7 +70,9 @@ struct NotchHUDView: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("OmniSign，\(store.devices.count) 台设备")
+                .accessibilityLabel(tr("OmniSign · \(store.devices.count) devices",
+                                       "OmniSign · \(store.devices.count) dispositivi",
+                                       "OmniSign · \(store.devices.count) 台设备"))
                 .accessibilityValue("\(HealthPresentation(level).label) · \(Formatting.countdown(store.shortest(in: store.placements)?.remaining(at: now)))")
                 .accessibilityAddTraits(.updatesFrequently)
             }
@@ -172,9 +174,11 @@ struct NotchHUDView: View {
             HStack(spacing: OS.Space.m) {
                 CountdownRing(remaining: shortest?.remaining(at: now), level: level,
                               progress: shortest == nil ? store.running.first?.progress : nil,
-                              label: shortest?.app.displayName ?? "有效期", hud: true, animate: controller.visible, glowEnabled: store.breathingGlowEnabled)
+                              label: shortest?.app.displayName ?? tr("Validity", "Validità", "有效期"), hud: true, animate: controller.visible, glowEnabled: store.breathingGlowEnabled)
                 VStack(alignment: .leading, spacing: OS.Space.xxs) {
-                    Text(shortest.map { "最短剩余  \(Formatting.countdown($0.remaining(at: now)))" }
+                    Text(shortest.map { tr("Next expiry  \(Formatting.countdown($0.remaining(at: now)))",
+                                           "Scadenza  \(Formatting.countdown($0.remaining(at: now)))",
+                                           "最短剩余  \(Formatting.countdown($0.remaining(at: now)))") }
                          ?? HealthPresentation(level).label)
                         .font(OS.Font.hudTitle).monospacedDigit()
                         .contentTransition(reduceMotion ? .identity : .numericText(countsDown: true))
@@ -183,7 +187,9 @@ struct NotchHUDView: View {
                         Text([shortest.app.displayName, shortest.device?.name].compactMap { $0 }.joined(separator: " · "))
                             .lineLimit(1)
                     }
-                    Text("下次检查 \(Formatting.clock(store.snapshot.nextEvaluationAt)) · 阈值 \(Int(store.snapshot.policy.renewalThreshold / Formatting.hour))h")
+                    Text(tr("Check \(Formatting.clock(store.snapshot.nextEvaluationAt)) · \(Int(store.snapshot.policy.renewalThreshold / Formatting.hour))h",
+                            "Verifica \(Formatting.clock(store.snapshot.nextEvaluationAt)) · \(Int(store.snapshot.policy.renewalThreshold / Formatting.hour))h",
+                            "下次检查 \(Formatting.clock(store.snapshot.nextEvaluationAt)) · \(Int(store.snapshot.policy.renewalThreshold / Formatting.hour)) 小时"))
                         .font(OS.Font.hudCaption).monospacedDigit()
                 }
                 .font(OS.Font.hudBody)
@@ -203,7 +209,7 @@ struct NotchHUDView: View {
             }
             if let job = store.running.first, let stage = job.runningStage {
                 HStack(spacing: OS.Space.s) {
-                    Text(store.running.count == 1 ? store.appName(job.appID) : "正在续签 \(store.running.count) 个 App")
+                    Text(store.running.count == 1 ? store.appName(job.appID) : tr("Renewing \(store.running.count) apps", "Rinnovo di \(store.running.count) app", "正在续签 \(store.running.count) 个 App"))
                         .font(OS.Font.hudCaption).lineLimit(1)
                     StageProgress(stage: stage,
                                   progress: store.running.compactMap(\.progress).reduce(0, +) / Double(store.running.count),
@@ -221,11 +227,11 @@ struct NotchHUDView: View {
             Spacer(minLength: 0)
             AdaptiveGlassContainer(spacing: OS.Space.s) {
                 HStack {
-                    Button(store.running.isEmpty ? "立即续签" : "续签中…", systemImage: "arrow.clockwise") { store.renewAll() }
+                    Button(store.running.isEmpty ? tr("Renew now", "Rinnova ora", "立即续签") : tr("Renewing…", "Rinnovo…", "正在续签…"), systemImage: "arrow.clockwise") { store.renewAll() }
                         .omniGlassButton(prominent: true)
                         .disabled(!store.canRenew || !store.running.isEmpty || store.snapshot.apps.isEmpty)
                     Spacer()
-                    Button("打开主控台") { store.openWorkbench() }
+                    Button(tr("Open OmniSign", "Apri OmniSign", "打开 OmniSign")) { store.openWorkbench() }
                         .omniGlassButton()
                         .keyboardShortcut("o", modifiers: .command)
                 }
@@ -245,8 +251,8 @@ struct NotchHUDView: View {
         let count = account.activeAppsPerDevice[device.id] ?? placements.count
         return HUDDeviceChip(
             device: device,
-            subtitle: device.platform == .watch ? "随 iPhone"
-                : "\(device.transport == .unknown ? "离线" : Formatting.countdown(duration, compact: true)) · \(count)/\(account.maxActiveAppsPerDevice)",
+            subtitle: device.platform == .watch ? tr("Via iPhone", "Con iPhone", "通过 iPhone")
+                : "\(device.lastSeenAt == nil ? "Offline" : Formatting.countdown(duration, compact: true)) · \(count)/\(account.maxActiveAppsPerDevice)",
             statusColor: HealthPresentation(store.health(at: now, device: device)).color
         ) {
             store.openWorkbench(.devices, device: device.id)

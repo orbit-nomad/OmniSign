@@ -9,9 +9,9 @@ enum HUDMode: String, CaseIterable, Identifiable {
     var id: Self { self }
     var title: String {
         switch self {
-        case .notch: "刘海模式"
-        case .edgePill: "边缘胶囊"
-        case .hidden: "隐藏 HUD"
+        case .notch: tr("Notch", "Tacca", "刘海模式")
+        case .edgePill: tr("Edge", "Bordo", "边缘胶囊")
+        case .hidden: tr("Off", "Disattivato", "隐藏 HUD")
         }
     }
     var symbol: String {
@@ -28,9 +28,9 @@ enum DockEdge: String, CaseIterable, Identifiable {
     var id: Self { self }
     var title: String {
         switch self {
-        case .left: "左侧"
-        case .right: "右侧"
-        case .top: "顶部"
+        case .left: tr("Left", "Sinistra", "左侧")
+        case .right: tr("Right", "Destra", "右侧")
+        case .top: tr("Top", "Alto", "顶部")
         }
     }
 }
@@ -40,11 +40,11 @@ enum WorkbenchSection: String, CaseIterable, Identifiable {
     var id: Self { self }
     var title: String {
         switch self {
-        case .overview: "总览"
-        case .devices: "设备与应用"
-        case .logs: "续签日志"
-        case .doctor: "环境诊断"
-        case .settings: "设置"
+        case .overview: tr("Overview", "Panoramica", "总览")
+        case .devices: tr("Devices & apps", "Dispositivi e app", "设备与应用")
+        case .logs: tr("History", "Cronologia", "续签日志")
+        case .doctor: tr("Diagnostics", "Diagnostica", "环境诊断")
+        case .settings: tr("Settings", "Impostazioni", "设置")
         }
     }
     var symbol: String {
@@ -60,7 +60,15 @@ enum WorkbenchSection: String, CaseIterable, Identifiable {
 
 struct ActivityEntry: Identifiable {
     enum Kind: String, CaseIterable {
-        case success = "成功", failure = "失败", retry = "重试", info = "信息"
+        case success, failure, retry, info
+        var title: String {
+            switch self {
+            case .success: tr("Success", "Riusciti", "成功")
+            case .failure: tr("Failure", "Errori", "失败")
+            case .retry: tr("Retry", "Tentativi", "重试")
+            case .info: tr("Info", "Info", "信息")
+            }
+        }
     }
     let id = UUID()
     let date: Date
@@ -92,6 +100,10 @@ final class RootStore {
     private(set) var activity: [ActivityEntry] = []
     private(set) var environment: EnvironmentReport?
     private(set) var isChecking = false
+    private var diagnosticsLanguage = AppLanguage.current
+    var needsLocalizedDiagnostics: Bool {
+        !isChecking && !isSwitching && diagnosticsLanguage != language
+    }
     private(set) var isScanning = false
     private(set) var isSwitching = false
     private(set) var isReadOnly = false
@@ -135,6 +147,13 @@ final class RootStore {
     }
     var showDeveloperGuide = false
     @ObservationIgnored var showWorkbench: (() -> Void)?
+
+    var language = AppLanguage.current {
+        didSet {
+            guard language != oldValue else { return }
+            AppLanguage.current = language
+        }
+    }
 
     var hudMode: HUDMode {
         didSet { defaults.set(hudMode.rawValue, forKey: "hudMode") }
@@ -186,6 +205,7 @@ final class RootStore {
     var buildCacheDirectory: URL? { dataDirectory?.appendingPathComponent("build", isDirectory: true) }
 
     func resetPreferences() {
+        language = .system
         hudMode = .notch
         dockEdge = .right
         dockPosition = 2.0 / 3.0
@@ -234,8 +254,10 @@ final class RootStore {
         let account = account(at: now)
         let full = account.appIDsUsedInLast7Days >= account.maxAppIDsPer7Days
         let quota = DiagnosticCheck(
-            id: .quota, title: "免费账号配额",
-            detail: "\(account.appIDsUsedInLast7Days) / \(account.maxAppIDsPer7Days) 个 App ID（过去 7 天）",
+            id: .quota, title: tr("Personal Team quota", "Limiti del team personale", "个人团队配额"),
+            detail: tr("\(account.appIDsUsedInLast7Days) / \(account.maxAppIDsPer7Days) App IDs in 7 days",
+                       "\(account.appIDsUsedInLast7Days) / \(account.maxAppIDsPer7Days) ID app in 7 giorni",
+                       "7 天内已使用 \(account.appIDsUsedInLast7Days) / \(account.maxAppIDsPer7Days) 个 App ID"),
             status: quotaLedger == nil ? .unknown : (full ? .warn : .pass),
             remediation: full ? .openWorkbench : nil,
             checkedAt: environment?.diagnostics.first?.checkedAt ?? snapshot.lastEvaluationAt ?? .distantPast)
@@ -339,6 +361,7 @@ final class RootStore {
         let scheduler = RenewalScheduler(backend: backend, store: persistence)
         self.scheduler = scheduler
         snapshot = SchedulerSnapshot(isDemoMode: demo)
+        diagnosticsLanguage = language
         isSwitching = true
 
         consumer = Task { [weak self] in
@@ -456,8 +479,8 @@ final class RootStore {
         switch job.state {
         case .failed(_, _, nil), .blocked:
             let content = UNMutableNotificationContent()
-            content.title = "OmniSign 续签需要处理"
-            content.body = "打开主控台查看续签日志。"
+            content.title = tr("OmniSign needs your attention", "OmniSign richiede attenzione", "OmniSign 需要你的关注")
+            content.body = tr("See the renewal history.", "Controlla la cronologia dei rinnovi.", "请查看续签日志。")
             let request = UNNotificationRequest(identifier: job.id.uuidString, content: content, trigger: nil)
             runInSession { _ in try? await UNUserNotificationCenter.current().add(request) }
         default: break
@@ -476,19 +499,19 @@ final class RootStore {
     private func record(_ job: RenewalJob) {
         let name = "\(appName(job.appID)) → \(deviceName(job.deviceID))"
         switch job.state {
-        case .pending: log("\(name) 已加入队列")
+        case .pending: log(tr("\(name) queued", "\(name) in coda", "\(name) 已加入队列"))
         case .running(let stage, _, _):
             if case .running(let prior, _, _) = seenJobs[job.id], prior == stage { return }
             if stage == .signing { refreshQuota() }
             if verboseActivity { log("\(name) · \(stage.title)") }
         case .succeeded(let expiry):
             refreshQuota()
-            log("\(name) 已续签", kind: .success, detail: expiry.formatted())
+            log(tr("\(name) renewed", "\(name) rinnovata", "\(name) 续签成功"), kind: .success, detail: Formatting.dateTime(expiry))
         case .failed(_, let error, let retry):
-            log("\(name) 续签失败", kind: .failure, detail: error.localizedHint)
-            if let retry { log("\(name) 已安排重试", kind: .retry, detail: retry.formatted()) }
-        case .blocked(let reason): log("\(name) 已阻塞", kind: .failure, detail: reason.title)
-        case .cancelled: log("\(name) 已取消")
+            log(tr("\(name) renewal failed", "\(name) rinnovo non riuscito", "\(name) 续签失败"), kind: .failure, detail: error.localizedHint)
+            if let retry { log(tr("\(name) retry scheduled", "\(name) nuovo tentativo previsto", "\(name) 已安排重试"), kind: .retry, detail: Formatting.dateTime(retry)) }
+        case .blocked(let reason): log(tr("\(name) blocked", "\(name) bloccata", "\(name) 续签受阻"), kind: .failure, detail: reason.title)
+        case .cancelled: log(tr("\(name) cancelled", "\(name) annullata", "\(name) 已取消"))
         }
     }
 
@@ -498,7 +521,7 @@ final class RootStore {
     }
 
     func appName(_ id: UUID) -> String { snapshot.apps.first { $0.id == id }?.displayName ?? "App" }
-    func deviceName(_ id: UUID) -> String { devices.first { $0.id == id }?.name ?? "设备" }
+    func deviceName(_ id: UUID) -> String { devices.first { $0.id == id }?.name ?? tr("Device", "Dispositivo", "设备") }
 
     func renewAll() {
         guard canRenew, let scheduler else { return }
@@ -550,7 +573,7 @@ final class RootStore {
         let path = environment?.xcodePath.map { URL(fileURLWithPath: $0) }
         let url = path ?? NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.dt.Xcode")
         if let url, NSWorkspace.shared.open(url) { return true }
-        log("找不到 Xcode", kind: .failure)
+        log(tr("Xcode not found", "Xcode non trovato", "未找到 Xcode"), kind: .failure)
         return false
     }
 
@@ -577,13 +600,13 @@ final class RootStore {
                 let found = try await backend.discoverDevices()
                 guard isCurrent(session) else { return }
                 scanDevices = DeviceDiscoveryService.inferWatchCompanions(devices: found, apps: snapshot.apps)
-                log("扫描完成 · \(found.count) 台设备")
+                log(tr("Scan complete · \(found.count) devices", "Scansione completata · \(found.count) dispositivi", "扫描完成 · \(found.count) 台设备"))
                 await scheduler?.evaluate(trigger: .manual)
                 guard isCurrent(session) else { return }
             } catch {
                 guard isCurrent(session) else { return }
-                log("设备扫描失败", kind: .failure, detail: error.localizedDescription)
-                apply(.notice(Notice(kind: .warning, title: "设备扫描失败", body: "请检查设备连接与 Xcode 工具链。",
+                log(tr("Device scan failed", "Scansione non riuscita", "设备扫描失败"), kind: .failure, detail: error.localizedDescription)
+                apply(.notice(Notice(kind: .warning, title: tr("Device scan failed", "Scansione non riuscita", "设备扫描失败"), body: tr("Check the connection and Xcode tools.", "Verifica la connessione e gli strumenti di Xcode.", "请检查设备连接与 Xcode 工具链。"),
                                      actions: [.openWorkbench], dedupeKey: "manual-scan", createdAt: now)))
             }
             isScanning = false
@@ -593,6 +616,7 @@ final class RootStore {
     func inspect() {
         guard let backend, !isChecking, !isSwitching else { return }
         isChecking = true
+        let requestedLanguage = language
         let inspector = inspector
         runInSession { [self] session in
             let report: EnvironmentReport
@@ -600,6 +624,7 @@ final class RootStore {
             else { report = await backend.probe() }
             guard isCurrent(session) else { return }
             apply(.environmentChanged(report))
+            diagnosticsLanguage = requestedLanguage
             isChecking = false
         }
     }
@@ -617,10 +642,12 @@ final class RootStore {
                     let result = try await processRunner.run(Command(
                         executable: URL(fileURLWithPath: "/usr/bin/xcode-select"), arguments: ["--install"]))
                     guard isCurrent(session) else { return }
-                    if result.exitCode != 0 { log("无法启动命令行工具安装", kind: .failure, detail: result.errorOutput) }
+                    if result.exitCode != 0 { log(tr("Could not install Command Line Tools",
+                                                     "Impossibile installare gli strumenti da riga di comando",
+                                                     "无法安装命令行工具"), kind: .failure, detail: result.errorOutput) }
                 } catch {
                     guard isCurrent(session) else { return }
-                    log("无法启动命令行工具安装", kind: .failure, detail: error.localizedDescription)
+                    log(tr("Could not install Command Line Tools", "Impossibile installare gli strumenti da riga di comando", "无法安装命令行工具"), kind: .failure, detail: error.localizedDescription)
                 }
             }
         }

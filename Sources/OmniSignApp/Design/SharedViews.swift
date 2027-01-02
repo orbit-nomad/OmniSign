@@ -27,7 +27,7 @@ struct StageProgress: View {
         .font(compact ? OS.Font.hudCaption : OS.Font.caption)
         .animation(reduceMotion ? nil : OS.Motion.ring, value: progress)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("续签进度")
+        .accessibilityLabel(tr("Renewal progress", "Avanzamento rinnovo", "续签进度"))
         .accessibilityValue("\(stage.title) · \(Formatting.percent(progress))")
     }
 
@@ -136,7 +136,7 @@ struct QuotaGaugeRing: View {
         }
         .frame(width: OS.Metric.ring, height: OS.Metric.ring)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("7 天 App ID 配额")
+        .accessibilityLabel(tr("Weekly App ID quota", "Limite settimanale ID app", "每周 App ID 配额"))
         .accessibilityValue("\(used) / \(limit)")
     }
 }
