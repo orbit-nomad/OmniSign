@@ -24,13 +24,13 @@ struct OverviewView: View {
 
                 AdaptiveGlassContainer(spacing: OS.Space.m) {
                     HStack(alignment: .top, spacing: OS.Space.m) {
-                        tile("最短剩余", value: Formatting.countdown(store.shortest(in: store.placements)?.remaining(at: now), compact: true),
-                             detail: store.shortest(in: store.placements)?.app.displayName ?? "暂无有效期",
+                        tile(localized("最短剩余"), value: Formatting.countdown(store.shortest(in: store.placements)?.remaining(at: now), compact: true),
+                             detail: store.shortest(in: store.placements)?.app.displayName ?? localized("暂无有效期"),
                              color: HealthPresentation(store.health(at: now)).contrastColor)
-                        tile("管理中", value: "\(store.snapshot.apps.count) App", detail: "\(store.devices.count) 台设备")
+                        tile(localized("管理中"), value: "\(store.snapshot.apps.count) App", detail: tr("Devices · \(store.devices.count)", "Dispositivi · \(store.devices.count)", "设备 · \(store.devices.count)"))
                         quotaTile(now: now)
-                        tile("下次检查", value: Formatting.clock(store.snapshot.nextEvaluationAt),
-                             detail: "每 \(Int(store.snapshot.policy.checkInterval / Formatting.minute)) 分钟")
+                        tile(localized("下次检查"), value: Formatting.clock(store.snapshot.nextEvaluationAt),
+                             detail: tr("Every ", "Ogni ", "每 ") + Formatting.interval(store.snapshot.policy.checkInterval))
                     }
                 }
 
@@ -50,7 +50,7 @@ struct OverviewView: View {
                                                   lineWidth: OS.Metric.appRingLine)
                                     VStack(alignment: .leading) {
                                         Text(entry.app.displayName).font(OS.Font.headline)
-                                        Text(entry.device?.name ?? "未连接设备").font(OS.Font.caption).foregroundStyle(.secondary)
+                                        Text(entry.device?.name ?? localized("未连接设备")).font(OS.Font.caption).foregroundStyle(.secondary)
                                     }
                                     Spacer()
                                     Button("立即续签") { store.renew(appID: entry.app.id, deviceID: entry.device?.id) }
@@ -153,12 +153,12 @@ private struct ArchitectureFlow: View {
     var body: some View {
         AdaptiveGlassContainer(spacing: OS.Space.s) {
             HStack(spacing: OS.Space.xs) {
-                node("Mac 主程序", symbol: "macbook") {
+                node(localized("Mac 主程序"), symbol: "macbook") {
                     Text(store.environment?.xcodeVersion ?? "Xcode").foregroundStyle(.secondary)
-                    Text(store.snapshot.account.teamName ?? "Apple 开发账号").foregroundStyle(.secondary)
+                    Text(store.snapshot.account.teamName ?? localized("Apple 开发账号")).foregroundStyle(.secondary)
                 }
                 connection(active: false)
-                node("统一自动续签服务", symbol: "arrow.triangle.2.circlepath",
+                node(localized("统一自动续签服务"), symbol: "arrow.triangle.2.circlepath",
                      accentGlow: store.running.isEmpty ? nil : OS.Color.Status.renewing) {
                     Text("签名检测 · 定时续签")
                     Text("无线部署 · 失败重试").foregroundStyle(.secondary)
@@ -167,14 +167,14 @@ private struct ArchitectureFlow: View {
                     }
                 }
                 connection(active: !store.running.isEmpty)
-                node("Apple 设备", symbol: "iphone.and.arrow.forward") {
+                node(localized("Apple 设备"), symbol: "iphone.and.arrow.forward") {
                     ForEach(ManagedDevice.Platform.allCases, id: \.self) { platform in
                         let devices = store.devices.filter { $0.platform == platform }
                         let health = devices.map { store.health(at: now, device: $0) }.max() ?? .unknown
                         HStack {
                             Label(platform.title, systemImage: platform.symbol)
                             Spacer()
-                            Text(platform == .watch && !devices.isEmpty ? "随附" : "\(devices.count)")
+                            Text(platform == .watch && !devices.isEmpty ? localized("随附") : "\(devices.count)")
                                 .font(OS.Font.mono)
                                 .foregroundStyle(HealthPresentation(health).contrastColor)
                         }

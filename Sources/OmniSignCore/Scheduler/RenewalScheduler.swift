@@ -86,11 +86,11 @@ public actor RenewalScheduler {
             }
         } catch {
             guard session == generation else { return }
-            addNotice(title: "无法读取本地状态", key: "state-read", detail: error.localizedDescription)
+            addNotice(title: tr("Cannot read local state", "Impossibile leggere lo stato locale", "无法读取本地状态"), key: "state-read", detail: error.localizedDescription)
         }
         guard session == generation else { return }
         if isReadOnly {
-            addNotice(title: "OmniSign 当前为只读模式", key: "instance-locked")
+            addNotice(title: tr("OmniSign is in read-only mode", "OmniSign è in sola lettura", "OmniSign 处于只读模式"), key: "instance-locked")
             publish(.snapshotChanged(value))
             return
         }
@@ -210,7 +210,7 @@ public actor RenewalScheduler {
         guard session == generation else { return }
         if let previous = value.lastEvaluationAt, let lastMonotonic,
            abs(now.timeIntervalSince(previous) - (monotonic - lastMonotonic)) > 600 {
-            addNotice(title: "系统时间发生变化，请检查时间设置", key: "clock-shift")
+            addNotice(title: tr("Check your system clock", "Controlla l’ora di sistema", "请检查系统时间"), key: "clock-shift")
         }
         let previousEvaluation = value.lastEvaluationAt
         lastMonotonic = monotonic
@@ -232,7 +232,9 @@ public actor RenewalScheduler {
                                         trigger: crossed ? .thresholdCrossed : trigger, now: now) else { continue }
                 queued.append(job)
                 if crossed {
-                    let notice = Notice(kind: .warning, title: "\(app.displayName) 即将过期",
+                    let notice = Notice(kind: .warning, title: tr("\(app.displayName) expires soon",
+                                                                  "\(app.displayName) è in scadenza",
+                                                                  "\(app.displayName) 即将过期"),
                                         actions: [.renewApp(app.id)], dedupeKey: "threshold-\(app.id)", createdAt: now)
                     addNotice(notice)
                 }
@@ -572,7 +574,7 @@ public actor RenewalScheduler {
                         value.apps[appIndex].profileUUID = outcome.profile.uuid
                         value.apps[appIndex].teamID = outcome.profile.teamID
                     }
-                    publish(.toast("续签成功"))
+                    publish(.toast(tr("Renewed", "Rinnovo completato", "续签成功")))
                 case .failure(let failure):
                     let error = failure as? RenewalError ?? .unknown(message: failure.localizedDescription, exitCode: -1)
                     let attempt = job.attempt + 1
@@ -667,7 +669,7 @@ public actor RenewalScheduler {
         do { try await write.value }
         catch {
             guard session == generation else { return }
-            addNotice(title: "无法保存本地状态", key: "state-write", detail: error.localizedDescription)
+            addNotice(title: tr("Cannot save local state", "Impossibile salvare lo stato locale", "无法保存本地状态"), key: "state-write", detail: error.localizedDescription)
             publish(.snapshotChanged(value))
         }
     }

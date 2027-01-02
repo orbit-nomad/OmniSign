@@ -25,8 +25,8 @@ public actor DemoRenewalBackend: RenewalBackend {
     public func probe() async -> EnvironmentReport {
         let now = await clock.now
         let checks = DiagnosticCheck.ID.allCases.map {
-            DiagnosticCheck(id: $0, title: $0.rawValue,
-                detail: $0 == .xcodeInstalled ? "演示模式：未检测真实环境" : "演示模式",
+            DiagnosticCheck(id: $0, title: $0.displayName,
+                detail: $0 == .xcodeInstalled ? tr("Demo · no live checks", "Demo · dati simulati", "演示模式 · 使用模拟数据") : "Demo",
                 status: .pass, checkedAt: now)
         }
         return EnvironmentReport(diagnostics: checks, account: AppleAccountStatus(teamID: "DEMO123456", teamName: "OmniSign Demo",

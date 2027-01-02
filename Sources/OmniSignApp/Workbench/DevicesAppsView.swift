@@ -92,7 +92,7 @@ struct DevicesAppsView: View {
                     } label: {
                         Label("检查器", systemImage: "sidebar.right")
                     }
-                    .help(inspectorAppID == nil ? "显示描述文件检查器" : "隐藏描述文件检查器")
+                    .help(inspectorAppID == nil ? localized("显示描述文件检查器") : localized("隐藏描述文件检查器"))
                 }
             }
         }
@@ -127,7 +127,7 @@ struct DevicesAppsView: View {
                     }
                     Spacer(minLength: 0)
                     VStack(alignment: .trailing, spacing: OS.Space.xxs) {
-                        Label(online ? (device.transport.isWireless ? "无线" : (device.platform == .watch ? "随附" : "有线")) : "离线",
+                        Label(online ? (device.transport.isWireless ? localized("无线") : (device.platform == .watch ? localized("随附") : localized("有线"))) : localized("离线"),
                               systemImage: online ? (device.transport.isWireless ? "wifi" : "link") : "wifi.slash")
                         Text(device.osVersion).foregroundStyle(.secondary)
                     }
@@ -143,7 +143,9 @@ struct DevicesAppsView: View {
                     }
                     .font(OS.Font.caption)
                 } else {
-                    Text("\(count) / \(account.maxActiveAppsPerDevice) 个活动 App")
+                    Text(tr("\(count) / \(account.maxActiveAppsPerDevice) active apps",
+                            "\(count) / \(account.maxActiveAppsPerDevice) app attive",
+                            "\(count) / \(account.maxActiveAppsPerDevice) 个活动 App"))
                         .font(OS.Font.mono)
                         .foregroundStyle(count >= account.maxActiveAppsPerDevice ? OS.Color.Status.warningContrast : .secondary)
                 }
@@ -176,7 +178,7 @@ struct DevicesAppsView: View {
                         Text(app.displayName).font(OS.Font.headline).lineLimit(1)
                         Text(app.bundleID).font(OS.Font.mono).foregroundStyle(.secondary).truncationMode(.middle)
                             .lineLimit(1)
-                        Text(app.isWatchCompanion ? "随 iPhone 部署" : Formatting.countdown(entry.remaining(at: now)))
+                        Text(app.isWatchCompanion ? localized("随 iPhone 部署") : Formatting.countdown(entry.remaining(at: now)))
                             .font(OS.Font.caption).monospacedDigit().foregroundStyle(HealthPresentation(level).contrastColor)
                             .lineLimit(1)
                     }
@@ -234,8 +236,8 @@ private struct ProfileInspector: View {
                 LabeledContent("UUID", value: app.profileUUID?.uuidString ?? "—")
                 LabeledContent("Team ID", value: profile?.teamID ?? app.teamID ?? "—")
                 if let profile {
-                    LabeledContent("创建时间", value: profile.creationDate.formatted())
-                    LabeledContent("到期时间", value: profile.expirationDate.formatted())
+                    LabeledContent("创建时间", value: Formatting.dateTime(profile.creationDate))
+                    LabeledContent("到期时间", value: Formatting.dateTime(profile.expirationDate))
                     LabeledContent("注册设备", value: profile.provisionedDeviceUDIDs.count.formatted())
                     DisclosureGroup("Entitlements") {
                         ForEach(profile.entitlements.keys.sorted(), id: \.self) { key in
@@ -303,7 +305,7 @@ private struct AddAppView: View {
                 Text("iPad").tag(ManagedDevice.Platform.iPad)
             }
             LabeledContent("Xcode 项目") {
-                Button(projectPath.isEmpty ? "选择项目…" : URL(fileURLWithPath: projectPath).lastPathComponent) {
+                Button(projectPath.isEmpty ? localized("选择项目…") : URL(fileURLWithPath: projectPath).lastPathComponent) {
                     let panel = NSOpenPanel()
                     panel.allowedContentTypes = ["xcodeproj", "xcworkspace"].compactMap { UTType(filenameExtension: $0) }
                     panel.treatsFilePackagesAsDirectories = false

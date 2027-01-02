@@ -1,4 +1,5 @@
 import AppKit
+import OmniSignCore
 import SwiftUI
 
 @main @MainActor
@@ -10,6 +11,8 @@ struct OmniSignApp: App {
         let status = store.health(at: store.now)
         MenuBarExtra("OmniSign", systemImage: status == .unknown ? "signature" : HealthPresentation(status).symbol) {
             MenuBarControls(store: store)
+                .id(store.language)
+                .environment(\.locale, store.language.locale)
         }
     }
 }
@@ -132,8 +135,11 @@ private struct MenuBarControls: View {
 
     var body: some View {
         let status = HealthPresentation(store.health(at: store.now))
-        Text("\(status.label) · \(store.devices.count) 台设备\(store.isDemoMode ? " · DEMO" : "")")
-        Text("最短剩余 \(Formatting.countdown(store.shortest(in: store.placements)?.remaining(at: store.now)))")
+        let count = store.devices.count
+        let devices = tr(count == 1 ? "1 device" : "\(count) devices", "\(count) dispositivi", "\(count) 台设备")
+        Text("\(status.label) · \(devices)\(store.isDemoMode ? " · DEMO" : "")")
+        let remaining = Formatting.countdown(store.shortest(in: store.placements)?.remaining(at: store.now))
+        Text(tr("Shortest remaining \(remaining)", "Scadenza più vicina \(remaining)", "最短剩余 \(remaining)"))
         Divider()
         Button("立即全部续签", systemImage: "arrow.clockwise") { store.renewAll() }
             .disabled(!store.canRenew || store.snapshot.apps.isEmpty)

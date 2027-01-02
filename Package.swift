@@ -14,6 +14,7 @@ let package = Package(
     targets: [
         .target(name: "OmniSignCore"),
         .executableTarget(name: "OmniSignApp", dependencies: ["OmniSignCore"]),
+        .testTarget(name: "OmniSignAppTests", dependencies: ["OmniSignApp", "OmniSignCore"]),
         .testTarget(name: "OmniSignCoreTests", dependencies: ["OmniSignCore"],
                     resources: FileManager.default.fileExists(atPath: fixtures.path) ? [.copy("Fixtures")] : [])
     ]

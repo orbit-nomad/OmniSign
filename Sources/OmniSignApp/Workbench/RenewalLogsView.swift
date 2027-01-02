@@ -34,7 +34,7 @@ struct RenewalLogsView: View {
                         Text("时间线").font(OS.Font.title)
                         Picker("筛选事件", selection: $filter) {
                             Text("全部").tag(nil as ActivityEntry.Kind?)
-                            ForEach(ActivityEntry.Kind.allCases, id: \.self) { Text($0.rawValue).tag(Optional($0)) }
+                            ForEach(ActivityEntry.Kind.allCases, id: \.self) { Text($0.title).tag(Optional($0)) }
                         }
                         .pickerStyle(.segmented)
                         .labelsHidden()
@@ -46,7 +46,7 @@ struct RenewalLogsView: View {
                         }
                         let groups = Dictionary(grouping: entries) { Calendar.current.startOfDay(for: $0.date) }
                         ForEach(groups.keys.sorted(by: >), id: \.self) { date in
-                            Text(date.formatted(date: .abbreviated, time: .omitted)).font(OS.Font.headline)
+                            Text(date, format: .dateTime.day().month().year()).font(OS.Font.headline)
                             WorkbenchCard {
                                 VStack(alignment: .leading, spacing: OS.Space.m) {
                                     ForEach(groups[date] ?? []) { ActivityRow(entry: $0) }
@@ -85,14 +85,18 @@ struct RenewalJobRow: View {
             case .running(let stage, _, let progress):
                 StageProgress(stage: stage, progress: progress)
             case .pending(let scheduled):
-                Label("等待中 · \(Formatting.clock(scheduled))", systemImage: "clock").font(OS.Font.mono)
+                Label(tr("Pending · \(Formatting.clock(scheduled))",
+                         "In attesa · \(Formatting.clock(scheduled))",
+                         "待执行 · \(Formatting.clock(scheduled))"), systemImage: "clock").font(OS.Font.mono)
             case .succeeded(let expiration):
-                Label("有效期至 \(expiration.formatted())", systemImage: "checkmark.circle")
+                Label(tr("Valid until \(Formatting.dateTime(expiration))",
+                         "Valida fino al \(Formatting.dateTime(expiration))",
+                         "有效期至 \(Formatting.dateTime(expiration))"), systemImage: "checkmark.circle")
                     .font(OS.Font.caption).foregroundStyle(OS.Color.Status.healthyContrast)
             case .failed(let attempt, let error, let retry):
                 Text(error.localizedHint).font(OS.Font.callout).foregroundStyle(OS.Color.Status.urgentContrast)
                 if let retry {
-                    Label("第 \(attempt + 1) 次尝试 · \(retry > now ? Formatting.countdown(retry.timeIntervalSince(now)) : "等待执行")",
+                    Label(tr("Attempt ", "Tentativo ", "尝试次数 · ") + "\(attempt + 1) · \(retry > now ? Formatting.countdown(retry.timeIntervalSince(now)) : localized("等待执行"))",
                           systemImage: "arrow.clockwise")
                         .font(OS.Font.mono)
                 }

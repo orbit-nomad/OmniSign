@@ -143,26 +143,26 @@ public actor EnvironmentInspector {
                                          activeAppsPerDevice: ledger?.installedBundleIDs.mapValues(\.count) ?? [:])
         let limitReached = recentAppIDs >= account.maxAppIDsPer7Days
         return EnvironmentReport(diagnostics: [
-            check(.xcodeInstalled, "Xcode", xcodeVersion ?? "完整 Xcode 不可用",
+            check(.xcodeInstalled, DiagnosticCheck.ID.xcodeInstalled.displayName, xcodeVersion ?? tr("Full Xcode unavailable", "Xcode completo non disponibile", "找不到完整的 Xcode"),
                   xcodePath != nil && xcodeVersion != nil ? .pass : .fail, .openXcode),
-            check(.commandLineTools, "Command Line Tools", installedSwift ?? "工具不可用",
+            check(.commandLineTools, DiagnosticCheck.ID.commandLineTools.displayName, installedSwift ?? tr("Tools unavailable", "Strumenti non disponibili", "工具不可用"),
                   hasDeviceTool && hasSwiftTool ? (modernSwift ? .pass : .warn) : .fail, .installCommandLineTools),
-            check(.signingIdentity, "Apple Development", identities.joined(separator: ", "),
+            check(.signingIdentity, DiagnosticCheck.ID.signingIdentity.displayName, identities.joined(separator: ", "),
                   identities.isEmpty ? .fail : .pass, .openXcode),
-            check(.xcodeAccount, "Xcode 账号", profile?.teamName ?? "检查 Xcode 登录状态",
+            check(.xcodeAccount, DiagnosticCheck.ID.xcodeAccount.displayName, profile?.teamName ?? tr("Check Xcode sign-in", "Controlla l’accesso a Xcode", "请检查 Xcode 登录状态"),
                   signedIn ? .pass : .warn, .openXcode),
-            check(.quota, "免费账号配额",
-                  ledger == nil ? "无法读取本地配额记录" : "\(recentAppIDs) / \(account.maxAppIDsPer7Days) 个 App ID（过去 7 天，本地记录）",
+            check(.quota, DiagnosticCheck.ID.quota.displayName,
+                  ledger == nil ? tr("Cannot read local usage", "Impossibile leggere l’utilizzo locale", "无法读取本地使用情况") : tr("\(recentAppIDs) / \(account.maxAppIDsPer7Days) App IDs · 7 days on this Mac", "\(recentAppIDs) / \(account.maxAppIDsPer7Days) ID app · 7 giorni su questo Mac", "此 Mac 近 7 天使用的 App ID · \(recentAppIDs) / \(account.maxAppIDsPer7Days)"),
                   ledger == nil ? .unknown : (limitReached ? .warn : .pass), limitReached ? .openWorkbench : nil),
-            check(.deviceReachability, "设备连接", "\(devices.count) 台设备",
+            check(.deviceReachability, DiagnosticCheck.ID.deviceReachability.displayName, tr("Devices · \(devices.count)", "Dispositivi · \(devices.count)", "设备 · \(devices.count)"),
                   devices.contains { $0.lastSeenAt != nil } ? .pass : .warn),
-            check(.wirelessPairing, "无线配对", "检查设备的配对状态",
+            check(.wirelessPairing, DiagnosticCheck.ID.wirelessPairing.displayName, tr("Device pairing status", "Stato abbinamento", "设备配对状态"),
                   devices.contains { $0.isPaired && $0.transport.isWireless } ? .pass : .unknown),
-            check(.developerMode, "开发者模式", "检查设备的开发者模式", modeStatus, .openDeveloperSettings),
-            check(.diskSpace, "磁盘空间", freeSpace.map { ByteCountFormatter.string(fromByteCount: $0, countStyle: .file) } ?? "",
+            check(.developerMode, DiagnosticCheck.ID.developerMode.displayName, tr("Check Developer Mode", "Controlla la modalità sviluppatore", "请检查开发者模式"), modeStatus, .openDeveloperSettings),
+            check(.diskSpace, DiagnosticCheck.ID.diskSpace.displayName, freeSpace.map { ByteCountFormatter.string(fromByteCount: $0, countStyle: .file) } ?? "",
                   diskStatus),
-            check(.profileDirectory, "描述文件", profileDirectory.path, profiles.isEmpty ? .warn : .pass, .openXcode),
-            check(.network, "网络", "检查本机网络连通性", await network)
+            check(.profileDirectory, DiagnosticCheck.ID.profileDirectory.displayName, profileDirectory.path, profiles.isEmpty ? .warn : .pass, .openXcode),
+            check(.network, DiagnosticCheck.ID.network.displayName, tr("Network connectivity", "Connettività del Mac", "网络连接"), await network)
         ], account: account,
             xcodePath: xcodePath, developerDirectory: directory, xcodeVersion: xcodeVersion,
             signingIdentities: identities)

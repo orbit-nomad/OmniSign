@@ -43,6 +43,7 @@ echo "==> Assembling ${APP_BUNDLE}..."
 rm -rf "$APP_BUNDLE"
 mkdir -p "$MACOS_DIR" "$RESOURCES_DIR"
 
+cp -R "$ROOT_DIR"/Resources/*.lproj "$RESOURCES_DIR/"
 cp "$BIN_PATH" "${MACOS_DIR}/OmniSign"
 chmod +x "${MACOS_DIR}/OmniSign"
 cp "${ROOT_DIR}/Resources/Info.plist" "${CONTENTS_DIR}/Info.plist"

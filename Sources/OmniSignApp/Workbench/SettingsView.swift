@@ -32,15 +32,15 @@ struct SettingsView: View {
             screens = NSScreen.screens
         }
         .onChange(of: store.isDemoMode) { thresholdDraft = nil; cacheBytes = nil }
-        .confirmationDialog(confirmation == .cache ? "清理旧构建缓存？" : "恢复默认设置？",
+        .confirmationDialog(confirmation == .cache ? localized("清理旧构建缓存？") : localized("恢复默认设置？"),
                             isPresented: Binding(get: { confirmation != nil }, set: { if !$0 { confirmation = nil } }),
                             titleVisibility: .visible, presenting: confirmation) { action in
-            Button(action == .cache ? "移到废纸篓" : "恢复默认设置", role: .destructive) {
+            Button(action == .cache ? localized("移到废纸篓") : localized("恢复默认设置"), role: .destructive) {
                 if action == .cache { clearOldCache() }
                 else { store.resetPreferences() }
             }
         } message: { action in
-            Text(action == .cache ? "仅移除七天未修改的构建目录。" : "设备、App 和续签历史会保留。")
+            Text(action == .cache ? localized("仅移除七天未修改的构建目录。") : localized("设备、App 和续签历史会保留。"))
         }
     }
 
@@ -65,6 +65,14 @@ struct SettingsView: View {
 
     private var general: some View {
         Form {
+            Section {
+                Picker(tr("Language", "Lingua", "语言"), selection: $store.language) {
+                    ForEach(AppLanguage.allCases, id: \.self) { language in
+                        Text(language.title).tag(language)
+                    }
+                }
+                .pickerStyle(.menu)
+            }
             Section("启动") {
                 Toggle("启动时显示主控台", isOn: $store.showWorkbenchAtLaunch)
                 Toggle("登录时启动", isOn: Binding(get: { loginItem.enabled }, set: { loginItem.setEnabled($0) }))
@@ -94,26 +102,26 @@ struct SettingsView: View {
         Form {
             Section("检查与有效期") {
                 Slider(value: threshold(urgent: false), in: 12...96, step: 6, onEditingChanged: finishThreshold) {
-                    Text("剩余 < \(Int(renewalHours)) 小时时续签").monospacedDigit()
+                    Text(tr("Renew below \(Int(renewalHours)) h", "Rinnova sotto le \(Int(renewalHours)) h", "剩余不足 \(Int(renewalHours)) 小时自动续签")).monospacedDigit()
                 }
                 Slider(value: threshold(urgent: true), in: urgentRange, step: 1,
                        onEditingChanged: finishThreshold) {
-                    Text("紧急阈值 \(Int(urgentHours)) 小时").monospacedDigit()
+                    Text(tr("Urgent below \(Int(urgentHours)) h", "Urgente sotto le \(Int(urgentHours)) h", "剩余不足 \(Int(urgentHours)) 小时标记为紧急")).monospacedDigit()
                 }
                 ThresholdPreview(policy: policy)
                 Picker("检查间隔", selection: policyBinding(\.checkInterval)) {
                     ForEach([5, 10, 15, 30, 60], id: \.self) { minutes in
-                        Text("\(minutes) 分钟").tag(Double(minutes) * Formatting.minute)
+                        Text(Formatting.interval(Double(minutes) * Formatting.minute)).tag(Double(minutes) * Formatting.minute)
                     }
                     if ![5, 10, 15, 30, 60].contains(where: { Double($0) * Formatting.minute == policy.checkInterval }) {
-                        Text("\(Int(policy.checkInterval / Formatting.minute)) 分钟").tag(policy.checkInterval)
+                        Text(Formatting.interval(policy.checkInterval)).tag(policy.checkInterval)
                     }
                 }
                 Toggle("唤醒后检查", isOn: policyBinding(\.renewOnWake))
                 Toggle("设备上线后续签", isOn: policyBinding(\.renewOnDeviceReconnect))
             }
             Section("失败重试") {
-                Stepper("最大重试次数 \(policy.maxAttempts)", value: policyBinding(\.maxAttempts), in: 1...10)
+                Stepper(tr("Retry limit · \(policy.maxAttempts)", "Tentativi massimi · \(policy.maxAttempts)", "最多重试 \(policy.maxAttempts) 次"), value: policyBinding(\.maxAttempts), in: 1...10)
                     .monospacedDigit()
                 Picker("初始重试间隔", selection: Binding(
                     get: { policy.retryDelays.first ?? Formatting.minute },
@@ -153,7 +161,9 @@ struct SettingsView: View {
                 Slider(value: Binding(get: { Double(store.hoverDelayMilliseconds) },
                                       set: { store.hoverDelayMilliseconds = Int($0) }),
                        in: 0...600, step: 25) {
-                    Text("悬停展开延迟 \(store.hoverDelayMilliseconds) 毫秒").monospacedDigit()
+                    Text(tr("Hover delay · \(store.hoverDelayMilliseconds) ms",
+                            "Ritardo apertura · \(store.hoverDelayMilliseconds) ms",
+                            "悬停延迟 · \(store.hoverDelayMilliseconds) 毫秒")).monospacedDigit()
                 }
                 Toggle("全屏 App 时隐藏 HUD", isOn: $store.hideHUDInFullScreen)
                 Toggle("呼吸光", isOn: $store.breathingGlowEnabled)
@@ -247,9 +257,11 @@ struct SettingsView: View {
                 try FileManager.default.trashItem(at: entry, resultingItemURL: nil)
                 removed += 1
             }
-            maintenanceMessage = "已将 \(removed) 个旧构建目录移到废纸篓。"
+            maintenanceMessage = tr("Moved \(removed) build folders to Trash.",
+                                    "Cartelle spostate nel Cestino · \(removed)",
+                                    "已将 \(removed) 个构建文件夹移到废纸篓。")
         } catch {
-            maintenanceMessage = "无法清理所有旧构建缓存。"
+            maintenanceMessage = localized("无法清理所有旧构建缓存。")
         }
         cacheRevision += 1
     }
@@ -267,9 +279,9 @@ struct SettingsView: View {
         do {
             let data = try JSONSerialization.data(withJSONObject: summary, options: [.prettyPrinted, .sortedKeys])
             try data.write(to: url, options: .atomic)
-            maintenanceMessage = "诊断摘要已导出。"
+            maintenanceMessage = localized("诊断摘要已导出。")
         } catch {
-            maintenanceMessage = "无法保存诊断摘要。"
+            maintenanceMessage = localized("无法保存诊断摘要。")
         }
     }
 
@@ -401,13 +413,13 @@ private struct ThresholdPreview: View {
 
     mutating func refresh() {
         guard available else {
-            message = "从打包的 OmniSign.app 启动后即可设置登录项。"
+            message = localized("从打包的 OmniSign.app 启动后即可设置登录项。")
             return
         }
         let status = SMAppService.mainApp.status
         enabled = status == .enabled || status == .requiresApproval
         requiresApproval = status == .requiresApproval
-        message = requiresApproval ? "请在系统设置中允许 OmniSign 登录时启动。" : nil
+        message = requiresApproval ? localized("请在系统设置中允许 OmniSign 登录时启动。") : nil
     }
 
     mutating func setEnabled(_ enabled: Bool) {

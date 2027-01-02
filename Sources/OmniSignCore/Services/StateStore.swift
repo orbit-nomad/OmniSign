@@ -91,7 +91,7 @@ public actor StateStore {
                 try FileManager.default.moveItem(at: url, to: backup)
             }
             warnings.append(Notice(kind: .warning,
-                                   title: recoverCorruption ? "本地状态已损坏，已重置" : "无法读取损坏的本地状态", body: name,
+                                   title: recoverCorruption ? tr("Damaged state reset", "Stato locale danneggiato e ripristinato", "已重置损坏的状态数据") : tr("Cannot read local state", "Impossibile leggere lo stato locale", "无法读取本地状态"), body: name,
                                    actions: [.openWorkbench], dedupeKey: "corrupt-\(name)"))
             return nil
         }

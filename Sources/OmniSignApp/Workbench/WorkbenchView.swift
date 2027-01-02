@@ -1,4 +1,5 @@
 import SwiftUI
+import OmniSignCore
 
 struct WorkbenchView: View {
     @Bindable var store: RootStore
@@ -59,6 +60,8 @@ struct WorkbenchView: View {
         .sheet(isPresented: $store.showDeveloperGuide) {
             DeveloperModeGuide { store.showDeveloperGuide = false }
         }
+        .id(store.language)
+        .environment(\.locale, store.language.locale)
     }
 
     @ViewBuilder
@@ -80,7 +83,9 @@ struct WorkbenchView: View {
                     WorkbenchCard {
                         VStack(alignment: .leading, spacing: OS.Space.xs) {
                             HealthLabel(level: store.health(at: now))
-                            Text("下次检查 \(Formatting.clock(store.snapshot.nextEvaluationAt))")
+                            Text(tr("Next check \(Formatting.clock(store.snapshot.nextEvaluationAt))",
+                                    "Prossimo controllo \(Formatting.clock(store.snapshot.nextEvaluationAt))",
+                                    "下次检查 \(Formatting.clock(store.snapshot.nextEvaluationAt))"))
                                 .font(OS.Font.caption)
                                 .foregroundStyle(.secondary)
                                 .monospacedDigit()
@@ -195,9 +200,10 @@ struct WorkbenchView: View {
 
     private var navigationSubtitle: String {
         let status = HealthPresentation(store.health(at: store.now)).label
-        var parts = [status, "\(store.devices.count) 台设备", "\(store.snapshot.apps.count) 个 App"]
-        if store.isDemoMode { parts.append("DEMO") }
-        return parts.joined(separator: " · ")
+        let count = store.devices.count
+        let apps = store.snapshot.apps.count
+        let devices = count == 1 ? tr("1 device", "1 dispositivo", "1 台设备") : tr("\(count) devices", "\(count) dispositivi", "\(count) 台设备")
+        return [status, devices, tr(apps == 1 ? "1 app" : "\(apps) apps", "\(apps) app", "\(apps) 个 App")].joined(separator: " · ") + (store.isDemoMode ? " · DEMO" : "")
     }
 
     private func badgeCount(for section: WorkbenchSection) -> Int {
@@ -256,7 +262,7 @@ private struct OnboardingView: View {
     @ViewState private var step = 0
     @Namespace private var stepGlass
 
-    private let titles = ["欢迎使用 OmniSign", "检查开发环境", "选择 HUD 样式"]
+    private let titles = [localized("欢迎使用 OmniSign"), localized("检查开发环境"), localized("选择 HUD 样式")]
 
     var body: some View {
         VStack(alignment: .leading, spacing: OS.Space.xl) {
@@ -306,7 +312,7 @@ private struct OnboardingView: View {
                             .omniGlassButton()
                     }
                     Spacer()
-                    Button(step == 2 ? "开始使用" : "继续") {
+                    Button(step == 2 ? localized("开始使用") : localized("继续")) {
                         if step == 2 { finish() } else { step += 1 }
                     }
                     .omniGlassButton(prominent: true)

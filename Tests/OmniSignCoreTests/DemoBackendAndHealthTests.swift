@@ -187,7 +187,8 @@ struct DemoBackendAndHealthTests: Sendable {
 
         #expect(report.diagnostics.count == DiagnosticCheck.ID.allCases.count)
         #expect(report.diagnostics.allSatisfy { $0.status == .pass })
-        #expect(report.diagnostics.first { $0.id == .xcodeInstalled }?.detail.contains("演示模式") == true)
+        let xcodeDetail = report.diagnostics.first { $0.id == .xcodeInstalled }?.detail
+        #expect(xcodeDetail == tr("Demo · no live checks", "Demo · dati simulati", "演示模式 · 使用模拟数据"))
         #expect(report.account.teamID == "DEMO123456")
         #expect(report.account.teamName == "OmniSign Demo")
         #expect(report.account.isSignedIn)
