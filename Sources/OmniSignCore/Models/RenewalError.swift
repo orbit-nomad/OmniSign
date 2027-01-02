@@ -4,6 +4,7 @@ public enum RenewalError: Error, Sendable, Codable, Hashable {
     case provisioningFailed(String), projectUnreadable(String), schemeNotFound(String)
     case signingFailed(String), codesignFailed(String), configurationInvalid(String)
     case deviceLocked, deviceUnreachable, developerModeDisabled, authRequired, quotaExceeded, appLimitReached
+    case snapshotUnavailable
     case installRejected(code: Int, message: String)
     case verificationFailed(String), timeout(stage: RenewalStage), cancelled
     case unknown(message: String, exitCode: Int32)
@@ -30,6 +31,7 @@ public enum RenewalError: Error, Sendable, Codable, Hashable {
 
     public var localizedHint: String {
         switch self {
+        case .snapshotUnavailable: "固定的副本已丢失或发生变化，请创建新副本。"
         case .authRequired: "请在 Xcode 中重新登录 Apple ID"
         case .quotaExceeded: "App ID 配额已用完，请复用已有 Bundle ID"
         case .appLimitReached: "请选择要替换的设备上的 App"

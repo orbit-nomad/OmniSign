@@ -186,15 +186,55 @@ public actor RenewalScheduler {
         if session == generation { scheduleRetries() }
     }
 
-    public func replaceApps(_ apps: [SignedApp]) async {
-        guard ready, !isReadOnly else { return }
+    public func saveRevision(for app: SignedApp, draft: SourceSnapshot.Draft?) async -> Bool {
+        guard ready, !isReadOnly, !backend.isDemo, let index = value.apps.firstIndex(where: { $0.id == app.id }),
+              let target = app.revision else { return false }
+        let current = value.apps[index]
+        var apps = value.apps
+        if target.source == .snapshot {
+            guard let copy = target.snapshot, copy == draft?.snapshot ||
+                (current.revision?.snapshot == copy && current.projectPath == app.projectPath) else { return false }
+        } else if draft != nil || target.snapshot != nil { return false }
+        apps[index].projectPath = app.projectPath
+        apps[index].scheme = app.scheme
+        apps[index].configuration = app.configuration
+        apps[index].revision = target.source == .workingCopy ? nil : target
+        return await replaceApps(apps, draft: draft)
+    }
+
+    public func removeApp(id: UUID) async {
+        await replaceApps(value.apps.filter { $0.id != id })
+    }
+
+    @discardableResult
+    public func replaceApps(_ apps: [SignedApp], draft: SourceSnapshot.Draft? = nil) async -> Bool {
+        guard ready, !isReadOnly else { return false }
+        let previous = value.apps
+        let changed = Set(previous.filter { old in !apps.contains(old) }.map(\.id))
+        guard !value.jobs.contains(where: { changed.contains($0.appID) && running[$0.id] != nil }) else { return false }
+        if let draft {
+            guard !backend.isDemo, apps.contains(where: { $0.revision?.snapshot == draft.snapshot }) else { return false }
+            do { try draft.publish(in: store) } catch { return false }
+        }
         value.apps = apps
-        let currentApps = Set(apps.lazy.map(\.id))
-        for index in value.jobs.indices where !currentApps.contains(value.jobs[index].appID) {
+        for index in value.jobs.indices where changed.contains(value.jobs[index].appID) {
             cancelQueuedJob(at: index)
         }
         value.devices = DeviceDiscoveryService.inferWatchCompanions(devices: value.devices, apps: apps)
-        await commit()
+        guard await commit() else {
+            if value.apps == apps {
+                value.apps = previous
+                draft?.snapshot.discard(in: store)
+                publish(.snapshotChanged(value))
+            }
+            return false
+        }
+        // Only retire copies after the new configuration has reached disk.
+        let retained = Set((apps + value.apps).compactMap { $0.revision?.snapshot?.id })
+        for copy in previous.compactMap({ $0.revision?.snapshot }) where !retained.contains(copy.id) {
+            copy.discard(in: store)
+        }
+        return true
     }
 
     public func evaluate(trigger: RenewalTrigger) async {
@@ -653,10 +693,11 @@ public actor RenewalScheduler {
         publish(.notice(notice))
     }
 
-    private func commit() async {
+    @discardableResult
+    private func commit() async -> Bool {
         value.pruneJobHistory()
         publish(.snapshotChanged(value))
-        guard !isReadOnly else { return }
+        guard !isReadOnly else { return false }
         let session = generation
         let previous = pendingWrite
         let write = Task { [store, snapshot = value] in
@@ -664,11 +705,14 @@ public actor RenewalScheduler {
             try await store.saveOrderedSnapshot(snapshot)
         }
         pendingWrite = write
-        do { try await write.value }
-        catch {
-            guard session == generation else { return }
+        do {
+            try await write.value
+            return true
+        } catch {
+            guard session == generation else { return false }
             addNotice(title: "无法保存本地状态", key: "state-write", detail: error.localizedDescription)
             publish(.snapshotChanged(value))
+            return false
         }
     }
 
